@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeIntrinsic, cagrPct, dcfValue, effectiveFundamentals, grahamValue, lynchValue, median, pabraiValue, verdictFor } from './intrinsic';
+import { analyzeIntrinsic, cagrPct, dcfValue, ddmValue, effectiveFundamentals, grahamValue, isReit, lynchValue, median, pabraiValue, pffoValue, verdictFor } from './intrinsic';
 import { DEFAULT_VALUATION as A } from './types';
 
 describe('modelos de valor intrínseco', () => {
@@ -63,5 +63,46 @@ describe('modelos de valor intrínseco', () => {
     expect(median([4, 1, 2, 3])).toBe(2.5);
     expect(cagrPct(100, 161.051, 5)).toBe(10);
     expect(cagrPct(-1, 5, 5)).toBeNull();
+  });
+});
+
+describe('REITs', () => {
+  it('Gordon: D × (1 + g) / (r − g) y exige r > g', () => {
+    expect(ddmValue(4, 3, 9).value).toBeCloseTo(68.67, 2); // 4 × 1,03 / 0,06
+    expect(ddmValue(4, 9, 9).value).toBeNull();
+    expect(ddmValue(0, 3, 9).value).toBeNull();
+  });
+
+  it('P/FFO: prioriza AFFO y avisa si el dividendo no está cubierto', () => {
+    const r = pffoValue({ label: 'AFFO', value: 5 }, 15, 70, 5.5);
+    expect(r.value).toBe(75);
+    expect(r.name).toBe('Múltiplo P/AFFO');
+    expect(r.extra?.find((e) => e.label.startsWith('Payout'))?.value).toContain('no está cubierto');
+  });
+
+  it('el análisis REIT usa FFO/AFFO y dividendos; Graham no aplica', () => {
+    const inputs = { eps: 1.2, fcfPerShare: 0.5, ffoPerShare: 6, affoPerShare: 5, dividendPerShare: 4, growthPct: 3 };
+    const an = analyzeIntrinsic(70, inputs, A, { reit: true });
+    const byId = Object.fromEntries(an.models.map((m) => [m.id, m]));
+    expect(an.reitCash).toEqual({ label: 'AFFO', value: 5 });
+    expect(byId.pffo.value).toBe(75);
+    expect(byId.ddm.value).toBeCloseTo(68.67, 2);
+    expect(byId.lynch.value).toBeCloseTo(6 * (3 + 5.71), 2); // FFO × (g + 4/70)
+    expect(byId.dcf.name).toBe('DCF sobre AFFO');
+    expect(byId.dcf.value).toBeCloseTo(dcfValue(5, 3, A).value!, 6);
+    expect(byId.graham.value).toBeNull();
+    expect(byId.graham.reason).toMatch(/REITs/);
+    // Lynch usa AFFO si no hay FFO
+    expect(analyzeIntrinsic(70, { ...inputs, ffoPerShare: undefined }, A, { reit: true }).models.find((m) => m.id === 'lynch')?.name).toBe('Lynch (con AFFO)');
+    expect(an.validModels).toBe(5);
+    // Sin AFFO se usa FFO
+    expect(analyzeIntrinsic(70, { ...inputs, affoPerShare: undefined }, A, { reit: true }).reitCash).toEqual({ label: 'FFO', value: 6 });
+  });
+
+  it('la clasificación del usuario prevalece sobre la detectada', () => {
+    expect(isReit({ isReit: true })).toBe(true);
+    expect(isReit({ isReit: true, isReitOverride: false })).toBe(false);
+    expect(isReit({ isReitOverride: true })).toBe(true);
+    expect(isReit(undefined)).toBe(false);
   });
 });

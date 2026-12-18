@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Accordion, Alert, Anchor, Badge, Button, Group, Loader, Modal, NumberInput, SimpleGrid, Stack, Table, Text, Tooltip } from '@mantine/core';
+import { Accordion, Alert, Anchor, Badge, Button, Group, Loader, Modal, NumberInput, SegmentedControl, SimpleGrid, Stack, Table, Text, Tooltip } from '@mantine/core';
 import { IconRefresh } from '@tabler/icons-react';
 import { useData } from '../app/DataContext';
 import { saveFundamentalOverrides, saveSettings, saveWatchItem } from '../db/repositories';
-import { analyzeIntrinsic, effectiveFundamentals, VERDICT_COLOR, VERDICT_LABEL, type IntrinsicAnalysis } from '../domain/intrinsic';
+import { analyzeIntrinsic, effectiveFundamentals, isReit, VERDICT_COLOR, VERDICT_LABEL, type IntrinsicAnalysis } from '../domain/intrinsic';
 import { DEFAULT_VALUATION, type FundamentalsData, type FundamentalsField, type ValuationAssumptions, type WatchItem } from '../domain/types';
 import { FUNDAMENTALS_PROVIDERS, refreshFundamentals } from '../services/fundamentals/fundamentalsService';
 import { refreshQuotes } from '../services/quotes/quoteService';
@@ -18,8 +18,18 @@ const FIELD_INFO: Record<FundamentalsField, { label: string; help: string; suffi
   fcfPerShare: { label: 'Flujo de caja libre por acción', help: 'DCF y DCF de Pabrai' },
   growthPct: { label: 'Crecimiento esperado (% anual, 5 años)', help: 'Todos los modelos. El dato del proveedor es histórico: ajustalo si esperás otra cosa', suffix: ' %' },
   dividendPerShare: { label: 'Dividendo anual por acción', help: 'Lynch (rendimiento por dividendo)' },
+  ffoPerShare: { label: 'FFO por acción', help: 'REITs: beneficio neto + depreciación inmobiliaria − ganancias por venta de propiedades' },
+  affoPerShare: { label: 'AFFO por acción', help: 'REITs: FFO − capex de mantenimiento. Si lo cargás, se usa en lugar del FFO (más conservador)' },
 };
 const FIELDS = Object.keys(FIELD_INFO) as FundamentalsField[];
+const REIT_FIELDS: FundamentalsField[] = ['ffoPerShare', 'affoPerShare', 'dividendPerShare', 'growthPct', 'eps', 'bookValuePerShare'];
+const COMMON_FIELDS: FundamentalsField[] = ['eps', 'bookValuePerShare', 'fcfPerShare', 'growthPct', 'dividendPerShare'];
+const REIT_HELP: Partial<Record<FundamentalsField, string>> = {
+  eps: 'Solo informativo en REITs (no se usa)',
+  bookValuePerShare: 'Solo informativo en REITs (no se usa)',
+  growthPct: 'Crecimiento esperado del FFO y del dividendo (en REITs suele estar entre 2 y 5 %). El dato del proveedor se basa en el BPA: revisalo',
+  dividendPerShare: 'Dividendo descontado (Gordon), payout y Lynch',
+};
 
 const ASSUMPTIONS: { key: keyof ValuationAssumptions; label: string; help: string; suffix?: string }[] = [
   { key: 'aaaYieldPct', label: 'Rendimiento bonos AAA (Y)', help: 'Graham: V = BPA × (8,5 + 2g) × 4,4 / Y', suffix: ' %' },
@@ -29,13 +39,15 @@ const ASSUMPTIONS: { key: keyof ValuationAssumptions; label: string; help: strin
   { key: 'pabraiDiscountRatePct', label: 'Tasa exigida Pabrai', help: 'Pabrai busca retornos altos: tasa exigente', suffix: ' %' },
   { key: 'pabraiExitMultiple', label: 'Múltiplo de salida Pabrai', help: 'Venta al año 10 a N × FCF', suffix: '×' },
   { key: 'marginOfSafetyPct', label: 'Margen de seguridad', help: 'Precio de compra = objetivo × (1 − margen)', suffix: ' %' },
+  { key: 'reitFairPffo', label: 'REITs: P/FFO justo', help: 'Múltiplo P/FFO (o P/AFFO) razonable; varía por sector (≈ 12–20×)', suffix: '×' },
+  { key: 'reitRequiredReturnPct', label: 'REITs: retorno exigido (Gordon)', help: 'r en V = D × (1 + g) / (r − g)', suffix: ' %' },
 ];
 
 /** Análisis de un ticker con los datos guardados (para la tabla de la watchlist). */
 export function analysisFor(data: AppData, ticker: string): IntrinsicAnalysis | null {
   const f = data.fundamentals.get(ticker);
   if (!f) return null;
-  return analyzeIntrinsic(data.quotes.get(ticker)?.price, effectiveFundamentals(f), data.settings.valuation ?? DEFAULT_VALUATION);
+  return analyzeIntrinsic(data.quotes.get(ticker)?.price, effectiveFundamentals(f), data.settings.valuation ?? DEFAULT_VALUATION, { reit: isReit(f) });
 }
 
 export function VerdictBadge({ an, currency, onClick }: { an: IntrinsicAnalysis | null; currency?: string; onClick?: () => void }) {
@@ -47,8 +59,13 @@ export function VerdictBadge({ an, currency, onClick }: { an: IntrinsicAnalysis 
     );
   }
   return (
-    <Tooltip label={`${VERDICT_LABEL[an.verdict]} · ${an.validModels} de 4 modelos aplican. Clic para ver el detalle.`}>
+    <Tooltip label={`${VERDICT_LABEL[an.verdict]} · ${an.validModels} ${an.validModels === 1 ? 'modelo aplica' : 'modelos aplican'}${an.reit ? ' (valuado como REIT)' : ''}. Clic para ver el detalle.`}>
       <Group gap={6} wrap="nowrap" style={{ cursor: 'pointer' }} onClick={onClick}>
+        {an.reit && (
+          <Badge color="grape" variant="outline" size="xs">
+            REIT
+          </Badge>
+        )}
         <Badge color={VERDICT_COLOR[an.verdict]} variant="light" size="sm">
           {an.verdict === 'NO_DATA' ? 'Completar datos' : VERDICT_LABEL[an.verdict].replace(' (con margen de seguridad)', '')}
         </Badge>
@@ -72,6 +89,9 @@ export function AnalysisModal({ ticker, item, onClose }: { ticker: string; item?
   const currency = quote?.currency ?? item?.currency ?? data.instruments.find((i) => i.ticker === ticker)?.currency;
   const [overrides, setOverrides] = useState<Record<FundamentalsField, number | string>>(() => Object.fromEntries(FIELDS.map((k) => [k, toInput(f?.overrides?.[k])])) as never);
   const [assume, setAssume] = useState<ValuationAssumptions>(data.settings.valuation ?? DEFAULT_VALUATION);
+  const [reitOverride, setReitOverride] = useState<boolean | undefined>(f?.isReitOverride);
+  const reit = reitOverride ?? f?.isReit ?? false;
+  const shownFields = reit ? REIT_FIELDS : COMMON_FIELDS;
   const [loading, setLoading] = useState(false);
   const hasFundamentalsProvider = data.settings.providers.some((p) => p.enabled && p.apiKey.trim() && FUNDAMENTALS_PROVIDERS.includes(p.id));
 
@@ -96,14 +116,14 @@ export function AnalysisModal({ ticker, item, onClose }: { ticker: string; item?
 
   const ov: FundamentalsData = Object.fromEntries(FIELDS.map((k) => [k, fromInput(overrides[k])]).filter(([, v]) => v !== undefined));
   const inputs = effectiveFundamentals({ fetched: f?.fetched ?? {}, overrides: ov });
-  const an = useMemo(() => analyzeIntrinsic(quote?.price, inputs, assume), [quote?.price, JSON.stringify(inputs), assume]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dirtyInputs = FIELDS.some((k) => fromInput(overrides[k]) !== f?.overrides?.[k]);
+  const an = useMemo(() => analyzeIntrinsic(quote?.price, inputs, assume, { reit }), [quote?.price, JSON.stringify(inputs), assume, reit]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirtyInputs = FIELDS.some((k) => fromInput(overrides[k]) !== f?.overrides?.[k]) || reitOverride !== f?.isReitOverride;
   const dirtyAssume = JSON.stringify(assume) !== JSON.stringify(data.settings.valuation ?? DEFAULT_VALUATION);
   const currencyMismatch = f?.currency && currency && f.currency !== currency;
 
   const saveAll = async () => {
     try {
-      if (dirtyInputs) await saveFundamentalOverrides(ticker, ov);
+      if (dirtyInputs) await saveFundamentalOverrides(ticker, ov, reitOverride);
       if (dirtyAssume) await saveSettings({ valuation: assume });
       notifyOk('Análisis guardado');
     } catch (e) {
@@ -129,7 +149,7 @@ export function AnalysisModal({ ticker, item, onClose }: { ticker: string; item?
           <KpiCard label="Comprar por debajo de" value={fmtPrice(an.buyBelow, currency)} sub={`Margen de seguridad ${fmtPct(assume.marginOfSafetyPct, { dp: 0 })}`} />
           <KpiCard
             label="Veredicto"
-            value={<Badge size="lg" color={VERDICT_COLOR[an.verdict]} variant="light" style={{ whiteSpace: 'normal', height: 'auto', padding: '4px 8px' }}>{VERDICT_LABEL[an.verdict]}</Badge>}
+            value={<Text fw={700} fz="lg" lh={1.25} c={`${VERDICT_COLOR[an.verdict]}.8`}>{VERDICT_LABEL[an.verdict]}</Text>}
             sub={an.upsidePct !== null ? <>Potencial hasta el objetivo: <Pnl value={an.upsidePct} pct /></> : undefined}
           />
         </SimpleGrid>
@@ -154,6 +174,37 @@ export function AnalysisModal({ ticker, item, onClose }: { ticker: string; item?
           <Alert color="yellow" variant="light">
             El proveedor informa los fundamentales en {f?.currency} y la cotización está en {currency}. Revisá los datos antes de comparar.
           </Alert>
+        )}
+
+        <Group gap="sm" align="center" wrap="wrap">
+          <Text size="sm" fw={500}>Tipo de valuación</Text>
+          <SegmentedControl
+            size="xs"
+            value={reit ? 'reit' : 'common'}
+            onChange={(v) => setReitOverride(v === 'reit')}
+            data={[
+              { value: 'common', label: 'Empresa' },
+              { value: 'reit', label: 'REIT' },
+            ]}
+            aria-label="Tipo de valuación"
+          />
+          <Text size="xs" c="dimmed">
+            {reitOverride !== undefined
+              ? 'Elegido por vos.'
+              : f?.isReit !== undefined
+                ? `Detectado: ${f.isReit ? 'REIT' : 'no es REIT'} — ${f.sources?.isReit ?? 'proveedor'}.`
+                : 'Sin clasificación del proveedor.'}{' '}
+            {reitOverride !== undefined && f?.isReit !== undefined && (
+              <Anchor size="xs" component="button" onClick={() => setReitOverride(undefined)}>
+                Usar la detección automática
+              </Anchor>
+            )}
+          </Text>
+        </Group>
+        {reit && (
+          <Text size="xs" c="dimmed" mt={-8}>
+            En los REITs la depreciación de los inmuebles deprime el BPA, así que se valúan con FFO/AFFO (flujo distribuible) y con el dividendo, que por ley es al menos el 90 % del resultado. Graham no aplica.
+          </Text>
         )}
 
         <Table striped withTableBorder verticalSpacing="xs">
@@ -198,11 +249,11 @@ export function AnalysisModal({ ticker, item, onClose }: { ticker: string; item?
                 El valor gris es el del proveedor. Escribí un valor para reemplazarlo (por ejemplo, tu propia estimación de crecimiento); dejalo vacío para volver al del proveedor.
               </Text>
               <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                {FIELDS.map((k) => (
+                {shownFields.map((k) => (
                   <NumberInput
                     key={k}
                     label={FIELD_INFO[k].label}
-                    description={`${FIELD_INFO[k].help}. ${f?.sources?.[k] ? `Fuente: ${f.sources[k]}` : 'Sin dato del proveedor'}`}
+                    description={`${(reit && REIT_HELP[k]) || FIELD_INFO[k].help}. ${f?.sources?.[k] ? `Fuente: ${f.sources[k]}` : 'Sin dato del proveedor'}`}
                     placeholder={f?.fetched?.[k] !== undefined ? String(Math.round(f.fetched[k]! * 100) / 100).replace('.', ',') : 'Sin dato'}
                     value={overrides[k]}
                     onChange={(v) => setOverrides((s) => ({ ...s, [k]: v }))}

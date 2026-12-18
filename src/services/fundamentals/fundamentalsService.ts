@@ -13,12 +13,17 @@ import { acquireSlot } from '../quotes/quoteService';
  */
 
 export const FUNDAMENTALS_TTL_DAYS = 7;
-const FIELDS: FundamentalsField[] = ['eps', 'bookValuePerShare', 'fcfPerShare', 'growthPct', 'dividendPerShare'];
+const FIELDS: FundamentalsField[] = ['eps', 'bookValuePerShare', 'fcfPerShare', 'growthPct', 'dividendPerShare', 'ffoPerShare'];
+/** Campos que buscamos siempre; el FFO solo hace falta si la empresa es un REIT. */
+const CORE: FundamentalsField[] = ['eps', 'bookValuePerShare', 'fcfPerShare', 'growthPct', 'dividendPerShare'];
 
 interface Partial_ {
   data: FundamentalsData;
   sources: Partial<Record<FundamentalsField, string>>;
   currency?: string;
+  /** Clasificación como REIT según el proveedor (undefined si no la informa). */
+  isReit?: boolean;
+  reitSource?: string;
 }
 
 type FundamentalsFetcher = (symbol: string, key: string, ctx: { price?: number; signal?: AbortSignal }) => Promise<Partial_>;
@@ -60,6 +65,17 @@ const finnhub: FundamentalsFetcher = async (symbol, key, { price, signal }) => {
     const pfcf = pick(m, ['pfcfShareTTM', 'pfcfShareAnnual']);
     if (pfcf && pfcf.v > 0) set('fcfPerShare', { v: price / pfcf.v, k: pfcf.k }, `precio / ${pfcf.k}`);
   }
+  // Industria (para detectar REITs): una llamada más, barata en el plan gratuito.
+  try {
+    const { body: prof } = await getJson(`https://finnhub.io/api/v1/stock/profile2?symbol=${enc(symbol)}&token=${enc(key)}`, signal);
+    const industry = (prof as Record<string, unknown>)?.finnhubIndustry;
+    if (typeof industry === 'string' && industry) {
+      out.isReit = /real estate|reit/i.test(industry);
+      out.reitSource = `Finnhub (industria: ${industry})`;
+    }
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+  }
   return out;
 };
 
@@ -86,6 +102,10 @@ const alphavantage: FundamentalsFetcher = async (symbol, key, { signal }) => {
   const dps = num(ov.DividendPerShare);
   if (dps !== undefined) (out.data.dividendPerShare = dps), (out.sources.dividendPerShare = 'Alpha Vantage (DividendPerShare)');
   const shares = num(ov.SharesOutstanding);
+  if (typeof ov.Industry === 'string' && ov.Industry) {
+    out.isReit = /\bREIT\b|REAL ESTATE INVESTMENT TRUST/i.test(ov.Industry);
+    out.reitSource = `Alpha Vantage (industria: ${ov.Industry})`;
+  }
 
   try {
     await acquireSlot(p, signal);
@@ -96,6 +116,13 @@ const alphavantage: FundamentalsFetcher = async (symbol, key, { signal }) => {
     if (last && ocf !== undefined && capex !== undefined && shares) {
       out.data.fcfPerShare = (ocf - Math.abs(capex)) / shares;
       out.sources.fcfPerShare = `Alpha Vantage (flujo operativo − capex ${last.fiscalDateEnding?.slice(0, 4)})`;
+    }
+    // FFO aproximado = beneficio neto + depreciación (no descuenta ganancias por venta de propiedades).
+    const ni = num(last?.netIncome);
+    const da = num(last?.depreciationDepletionAndAmortization);
+    if (last && ni !== undefined && da !== undefined && shares) {
+      out.data.ffoPerShare = (ni + da) / shares;
+      out.sources.ffoPerShare = `Alpha Vantage, aproximado: (beneficio neto + depreciación) / acciones ${last.fiscalDateEnding?.slice(0, 4)}`;
     }
   } catch (e) {
     if ((e as ProviderError).kind !== 'notfound') throw e;
@@ -152,7 +179,8 @@ async function doRefresh(ticker: string, { force, signal }: { force?: boolean; s
   const merged: Partial_ = { data: {}, sources: {} };
   const errors: string[] = [];
   for (const c of providers) {
-    if (FIELDS.every((f) => merged.data[f] !== undefined)) break;
+    const complete = (m: Partial_) => CORE.every((f) => m.data[f] !== undefined) && m.isReit !== undefined && (!m.isReit || m.data.ffoPerShare !== undefined);
+    if (complete(merged)) break;
     try {
       const p = PROVIDERS[c.id];
       if (c.id !== 'alphavantage') await acquireSlot(p, signal);
@@ -164,6 +192,11 @@ async function doRefresh(ticker: string, { force, signal }: { force?: boolean; s
         }
       }
       merged.currency ??= r.currency;
+      // Alpha Vantage distingue REITs de otras inmobiliarias: su clasificación prevalece.
+      if (r.isReit !== undefined && (merged.isReit === undefined || c.id === 'alphavantage')) {
+        merged.isReit = r.isReit;
+        merged.reitSource = r.reitSource;
+      }
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
       errors.push(`${PROVIDERS[c.id].label}: ${(e as Error).message}`);
@@ -172,6 +205,6 @@ async function doRefresh(ticker: string, { force, signal }: { force?: boolean; s
   const got = Object.keys(merged.data).length > 0;
   return saveFetchedFundamentals(ticker, {
     ...merged,
-    error: got ? (errors.length && FIELDS.some((f) => merged.data[f] === undefined) ? errors.join(' · ') : undefined) : errors.join(' · ') || 'Sin datos',
+    error: got ? (errors.length && CORE.some((f) => merged.data[f] === undefined) ? errors.join(' · ') : undefined) : errors.join(' · ') || 'Sin datos',
   });
 }

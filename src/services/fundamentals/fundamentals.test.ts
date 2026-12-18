@@ -11,9 +11,10 @@ vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, se
 
 // Respuestas con la forma real de cada API (Alpha Vantage verificada con la clave demo).
 const responses: Record<string, unknown> = {
+  'finnhub.io/api/v1/stock/profile2': { finnhubIndustry: 'Technology' },
   'finnhub.io/api/v1/stock/metric': { metric: { epsTTM: 6.5, bookValuePerShareQuarterly: 4.2, epsGrowth5Y: 12.3, currentDividendYieldTTM: 0.5, pfcfShareTTM: 25 } },
-  'function=OVERVIEW': { Symbol: 'IBM', Currency: 'USD', EPS: '11.72', BookValue: '37.6', DividendPerShare: '6.74', SharesOutstanding: '945121000' },
-  'function=CASH_FLOW': { annualReports: [{ fiscalDateEnding: '2025-12-31', operatingCashflow: '13193000000', capitalExpenditures: '1091000000' }] },
+  'function=OVERVIEW': { Symbol: 'IBM', Industry: 'INFORMATION TECHNOLOGY SERVICES', Currency: 'USD', EPS: '11.72', BookValue: '37.6', DividendPerShare: '6.74', SharesOutstanding: '945121000' },
+  'function=CASH_FLOW': { annualReports: [{ fiscalDateEnding: '2025-12-31', operatingCashflow: '13193000000', capitalExpenditures: '1091000000', netIncome: '10571000000', depreciationDepletionAndAmortization: '5021000000' }] },
   'function=EARNINGS': {
     annualEarnings: [
       { fiscalDateEnding: '2026-09-30', reportedEPS: '7.79' }, // ejercicio en curso: se descarta
@@ -47,7 +48,8 @@ describe('datos fundamentales', () => {
     const f = await refreshFundamentals('aapl');
     expect(f?.fetched).toEqual({ eps: 6.5, bookValuePerShare: 4.2, growthPct: 12.3, dividendPerShare: 1, fcfPerShare: 8 });
     expect(f?.sources.fcfPerShare).toContain('pfcfShareTTM');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(f?.isReit).toBe(false); // industria Technology
+    expect(fetchMock).toHaveBeenCalledTimes(2); // métricas + perfil
   });
 
   it('Alpha Vantage: FCF = flujo operativo − capex y crecimiento compuesto del BPA de ejercicios completos', async () => {
@@ -79,5 +81,25 @@ describe('datos fundamentales', () => {
     await settings([]);
     expect(await refreshFundamentals('IBM')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('REITs', () => {
+  it('detecta REITs por la industria y aproxima el FFO = beneficio neto + depreciación', async () => {
+    await settings([{ id: 'alphavantage', enabled: true, apiKey: 'k' }]);
+    const ibm = await refreshFundamentals('IBM');
+    expect(ibm?.isReit).toBe(false);
+    expect(ibm?.fetched.ffoPerShare).toBeCloseTo((10571000000 + 5021000000) / 945121000, 6);
+    responses['function=OVERVIEW'] = { ...(responses['function=OVERVIEW'] as object), Symbol: 'O', Industry: 'REIT - RETAIL' };
+    resetRateLimiter();
+    const o = await refreshFundamentals('O');
+    expect(o?.isReit).toBe(true);
+    expect(o?.sources.isReit).toContain('REIT - RETAIL');
+    // la elección del usuario se conserva al actualizar
+    await saveFundamentalOverrides('O', {}, false);
+    resetRateLimiter();
+    const again = await refreshFundamentals('O', { force: true });
+    expect(again?.isReit).toBe(true);
+    expect(again?.isReitOverride).toBe(false);
   });
 });

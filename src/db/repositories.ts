@@ -456,7 +456,7 @@ export async function closedSnapshotFor(date: ISODate) {
 
 // ───────────────────────────── Datos fundamentales ─────────────────────────────
 
-const FUNDAMENTAL_FIELDS: (keyof FundamentalsData)[] = ['eps', 'bookValuePerShare', 'fcfPerShare', 'growthPct', 'dividendPerShare'];
+const FUNDAMENTAL_FIELDS: (keyof FundamentalsData)[] = ['eps', 'bookValuePerShare', 'fcfPerShare', 'growthPct', 'dividendPerShare', 'ffoPerShare', 'affoPerShare'];
 
 function cleanData(d: FundamentalsData): FundamentalsData {
   const out: FundamentalsData = {};
@@ -468,20 +468,20 @@ function cleanData(d: FundamentalsData): FundamentalsData {
 }
 
 /** Guarda las correcciones manuales de un ticker (reemplaza todas; un campo vacío vuelve al dato del proveedor). */
-export async function saveFundamentalOverrides(ticker: string, overrides: FundamentalsData): Promise<Fundamentals> {
+export async function saveFundamentalOverrides(ticker: string, overrides: FundamentalsData, isReitOverride?: boolean): Promise<Fundamentals> {
   const t = normTicker(ticker);
   assert(t, 'Ticker obligatorio');
   const o = cleanData(overrides);
   assert(o.growthPct === undefined || (o.growthPct > -50 && o.growthPct < 100), 'El crecimiento debe estar entre −50 % y 100 %');
   assert(o.dividendPerShare === undefined || o.dividendPerShare >= 0, 'El dividendo no puede ser negativo');
   const cur = await db.fundamentals.get(t);
-  const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, ...cur, overrides: o, updatedAt: nowISO() };
+  const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, ...cur, overrides: o, isReitOverride, updatedAt: nowISO() };
   await db.fundamentals.put(row);
   return row;
 }
 
 /** Registra lo obtenido de los proveedores sin tocar las correcciones del usuario. */
-export async function saveFetchedFundamentals(ticker: string, r: { data: FundamentalsData; sources: Fundamentals['sources']; currency?: string; error?: string }): Promise<Fundamentals> {
+export async function saveFetchedFundamentals(ticker: string, r: { data: FundamentalsData; sources: Fundamentals['sources']; currency?: string; isReit?: boolean; reitSource?: string; error?: string }): Promise<Fundamentals> {
   const t = normTicker(ticker);
   const cur = await db.fundamentals.get(t);
   const hasData = Object.keys(cleanData(r.data)).length > 0;
@@ -490,8 +490,10 @@ export async function saveFetchedFundamentals(ticker: string, r: { data: Fundame
     overrides: cur?.overrides ?? {},
     // Si la consulta falla se conservan los datos anteriores.
     fetched: hasData ? cleanData(r.data) : (cur?.fetched ?? {}),
-    sources: hasData ? r.sources : (cur?.sources ?? {}),
+    sources: hasData ? { ...r.sources, ...(r.reitSource ? { isReit: r.reitSource } : {}) } : (cur?.sources ?? {}),
     currency: hasData ? r.currency : cur?.currency,
+    isReit: r.isReit ?? cur?.isReit,
+    isReitOverride: cur?.isReitOverride,
     fetchedAt: hasData ? nowISO() : cur?.fetchedAt,
     fetchError: r.error,
     updatedAt: nowISO(),

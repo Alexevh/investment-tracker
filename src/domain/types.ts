@@ -173,6 +173,10 @@ export interface FundamentalsData {
   growthPct?: number;
   /** Dividendo anual por acción. */
   dividendPerShare?: number;
+  /** REITs: FFO por acción (beneficio neto + depreciación inmobiliaria − ganancias por venta de propiedades). */
+  ffoPerShare?: number;
+  /** REITs: AFFO por acción (FFO − capex de mantenimiento y otros ajustes). */
+  affoPerShare?: number;
 }
 
 export type FundamentalsField = keyof FundamentalsData;
@@ -182,9 +186,13 @@ export interface Fundamentals {
   ticker: string;
   fetched: FundamentalsData;
   /** Proveedor de cada dato obtenido (p.ej. growthPct: 'Alpha Vantage (BPA 2020→2025)'). */
-  sources: Partial<Record<FundamentalsField, string>>;
+  sources: Partial<Record<FundamentalsField | 'isReit', string>>;
   /** Moneda en la que informa el proveedor, si la informa. */
   currency?: Currency;
+  /** El proveedor la clasifica como REIT / inmobiliaria. */
+  isReit?: boolean;
+  /** Clasificación elegida por el usuario (tiene prioridad sobre la detectada). */
+  isReitOverride?: boolean;
   fetchedAt?: ISODateTime;
   fetchError?: string;
   /** Valores ingresados a mano; tienen prioridad sobre los obtenidos. */
@@ -208,6 +216,10 @@ export interface ValuationAssumptions {
   pabraiExitMultiple: number;
   /** Margen de seguridad para el precio de compra, en %. */
   marginOfSafetyPct: number;
+  /** REITs: múltiplo P/FFO (o P/AFFO) considerado justo. */
+  reitFairPffo: number;
+  /** REITs: retorno exigido del modelo de dividendos descontados (Gordon), en %. */
+  reitRequiredReturnPct: number;
 }
 
 export const DEFAULT_VALUATION: ValuationAssumptions = {
@@ -218,6 +230,8 @@ export const DEFAULT_VALUATION: ValuationAssumptions = {
   pabraiDiscountRatePct: 15,
   pabraiExitMultiple: 10,
   marginOfSafetyPct: 30,
+  reitFairPffo: 15,
+  reitRequiredReturnPct: 9,
 };
 
 export interface Quote {

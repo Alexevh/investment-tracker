@@ -146,6 +146,7 @@ Al agregar una empresa a la watchlist se abre su análisis. El precio objetivo d
 - **Precio objetivo** = mediana de los modelos que aplican. **Comprar por debajo de** = objetivo × (1 − margen de seguridad, 30 %).
 - **Veredicto**: atractivo (≤ precio de compra), por debajo del valor, cerca del valor justo (hasta +10 %) o caro.
 - **Datos**: Finnhub (`/stock/metric`) y Alpha Vantage (`OVERVIEW`, `CASH_FLOW`, `EARNINGS`; 3 de las 25 llamadas diarias) con la API key del usuario, como máximo cada 7 días. El crecimiento del proveedor es histórico (BPA a 5 años), con tope de 20 %.
+- **REITs**: el BPA no sirve porque la depreciación de los inmuebles lo deprime, así que se valúan con FFO/AFFO y dividendos. Modelos: múltiplo P/FFO justo (15× por defecto; usa AFFO si está cargado), dividendo descontado de Gordon V = D × (1 + g) / (r − g) con r = 9 %, Lynch con FFO, y DCF y DCF de Pabrai sobre AFFO/FFO. Graham no aplica. También se muestra el payout sobre FFO/AFFO, con aviso si el dividendo no está cubierto. La detección es automática por industria (Alpha Vantage `Industry`, Finnhub `profile2`) y se puede cambiar a mano. El FFO de Alpha Vantage es aproximado (beneficio neto + depreciación); el AFFO se carga a mano.
 - Cualquier dato se puede corregir a mano. Las correcciones se guardan aparte y una actualización no las pisa. Los supuestos (tasas, tope, margen) son editables. Todo viaja en el backup.
 
 ## Verificación

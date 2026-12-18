@@ -157,12 +157,16 @@ const fundamentalsData = z.object({
   fcfPerShare: opt(num),
   growthPct: opt(num),
   dividendPerShare: opt(num),
+  ffoPerShare: opt(num),
+  affoPerShare: opt(num),
 });
 export const fundamentalsSchema = z.object({
   ticker: z.string().min(1),
   fetched: fundamentalsData,
   sources: z.record(z.string(), z.string()).default({}),
   currency: opt(z.string()),
+  isReit: opt(z.boolean()),
+  isReitOverride: opt(z.boolean()),
   fetchedAt: opt(datetime),
   fetchError: opt(z.string()),
   overrides: fundamentalsData,
@@ -176,6 +180,8 @@ const valuationSchema = z.object({
   pabraiDiscountRatePct: num,
   pabraiExitMultiple: num,
   marginOfSafetyPct: num,
+  reitFairPffo: opt(num),
+  reitRequiredReturnPct: opt(num),
 });
 
 export const settingsSchema = z.object({
