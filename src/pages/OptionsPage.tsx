@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import { useData } from '../app/DataContext';
 import { useAccountFilter } from '../hooks/useAppData';
 import { averageCost, closedSnapshotFor, deleteOption, saveOption, sharesAvailable, type OptionInput } from '../db/repositories';
-import { STATUS_LABEL, STRATEGY_LABEL, optionMetrics, optionShares } from '../domain/options';
+import { STATUS_LABEL, STRATEGY_LABEL, optionMetrics, optionShares, strikeDistance, type MoneynessState } from '../domain/options';
 import { filterIncome, incomeItems, totalsInReporting } from '../domain/income';
 import { toReporting } from '../domain/fx';
 import { D, toNum, sum } from '../domain/money';
@@ -15,7 +15,7 @@ import type { CoveredCallReference, OptionStatus, OptionStrategy, OptionTrade } 
 import { AccountSelect, CurrencyInput, KpiCard, PageHeader, Pnl, SectionCard, TickerInput, Warn, confirmDelete, notifyError, notifyOk } from '../ui/components';
 import { DataTable } from '../ui/DataTable';
 import { StackedBars } from '../ui/charts';
-import { fmtDate, fmtMoney, fmtNum, fmtPct, fmtPrice } from '../ui/format';
+import { fmtDate, fmtDateTime, fmtMoney, fmtNum, fmtPct, fmtPrice, fromNow } from '../ui/format';
 
 const toDate = (s?: string) => (s ? dayjs(s).toDate() : null);
 const fromDate = (d: Date | string | null) => (d ? dayjs(d).format('YYYY-MM-DD') : '');
@@ -243,6 +243,20 @@ function ResolveModal({ option, status, onClose }: { option: OptionTrade; status
   );
 }
 
+const MONEYNESS_COLOR: Record<MoneynessState, string> = { OTM: 'teal', NEAR: 'orange', ITM: 'red' };
+const MONEYNESS_HINT: Record<'CC' | 'CSP', Record<MoneynessState, (p: number) => string>> = {
+  CC: {
+    OTM: (p) => `El precio tendría que subir ${fmtNum(p, 1)} % para alcanzar el strike.`,
+    NEAR: (p) => `Cerca del strike: una suba de ${fmtNum(p, 1)} % la deja ITM (riesgo de asignación).`,
+    ITM: (p) => `El precio está ${fmtNum(p, 1)} % por encima del strike: riesgo de asignación (te venden las acciones).`,
+  },
+  CSP: {
+    OTM: (p) => `El precio tendría que caer ${fmtNum(p, 1)} % para alcanzar el strike.`,
+    NEAR: (p) => `Cerca del strike: una caída de ${fmtNum(p, 1)} % la deja ITM (riesgo de asignación).`,
+    ITM: (p) => `El precio está ${fmtNum(p, 1)} % por debajo del strike: riesgo de asignación (comprás las acciones).`,
+  },
+};
+
 export function OptionsPage() {
   const data = useData();
   const filter = useAccountFilter(data);
@@ -257,7 +271,8 @@ export function OptionsPage() {
         .filter((o) => !filter || filter.has(o.accountId))
         .map((o) => {
           const acc = data.accounts.find((a) => a.id === o.accountId);
-          return { o, m: optionMetrics(o, today), accName: acc ? `${data.brokers.find((b) => b.id === acc.brokerId)?.name ?? ''} · ${acc.name}` : '—' };
+          const q = data.quotes.get(o.underlying.toUpperCase());
+          return { o, m: optionMetrics(o, today), q, dist: strikeDistance(o, q?.price), accName: acc ? `${data.brokers.find((b) => b.id === acc.brokerId)?.name ?? ''} · ${acc.name}` : '—' };
         }),
     [data, filter, today],
   );
@@ -370,7 +385,39 @@ export function OptionsPage() {
             empty="No hay opciones abiertas"
             rowStyle={(r) => (r.m.needsUpdate ? { background: 'var(--mantine-color-yellow-light)' } : undefined)}
             columns={[
-              ...baseCols,
+              ...baseCols.slice(0, 4),
+              {
+                key: 'px',
+                header: 'Precio actual',
+                align: 'right',
+                render: (r) =>
+                  r.q ? (
+                    <Tooltip label={`Cotización ${fmtDateTime(r.q.marketTime ?? r.q.fetchedAt)} (actualizada ${fromNow(r.q.fetchedAt)})`}>
+                      <span>{fmtPrice(r.q.price)}</span>
+                    </Tooltip>
+                  ) : (
+                    <Text size="sm" c="dimmed">sin cotización</Text>
+                  ),
+                sort: (r) => r.q?.price ?? null,
+              },
+              {
+                key: 'dist',
+                header: 'Distancia al strike',
+                align: 'right',
+                render: (r) =>
+                  r.dist ? (
+                    <Tooltip label={MONEYNESS_HINT[r.o.strategy === 'COVERED_CALL' ? 'CC' : 'CSP'][r.dist.state](Math.abs(r.dist.cushionPct))}>
+                      <Group gap={6} justify="flex-end" wrap="nowrap">
+                        <Text size="sm">{fmtPct(Math.abs(r.dist.cushionPct), { dp: 1 })}</Text>
+                        <Badge size="sm" variant="light" color={MONEYNESS_COLOR[r.dist.state]}>{r.dist.state === 'ITM' ? 'ITM' : 'OTM'}</Badge>
+                      </Group>
+                    </Tooltip>
+                  ) : (
+                    '—'
+                  ),
+                sort: (r) => r.dist?.cushionPct ?? null,
+              },
+              ...baseCols.slice(4),
               { key: 'left', header: 'Días rest.', align: 'right', render: (r) => (r.m.needsUpdate ? <Badge color="yellow" size="sm">vencida</Badge> : r.m.daysRemaining), sort: (r) => r.m.daysRemaining },
               { key: 'act', header: '', render: actions },
             ]}

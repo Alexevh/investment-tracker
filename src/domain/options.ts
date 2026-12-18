@@ -96,3 +96,25 @@ export const STATUS_LABEL: Record<OptionTrade['status'], string> = {
   EXPIRED: 'Expirada',
   ASSIGNED: 'Asignada',
 };
+
+export type MoneynessState = 'OTM' | 'NEAR' | 'ITM';
+
+export interface StrikeDistance {
+  /** Margen (%) que le queda al subyacente antes de quedar ITM: positivo = OTM, negativo = ITM. */
+  cushionPct: number;
+  state: MoneynessState;
+}
+
+/**
+ * Distancia entre el precio actual y el strike de una opción vendida.
+ * - Covered Call (call vendida): queda ITM si el precio supera el strike → margen = (strike − precio) / precio.
+ * - Cash Secured Put (put vendida): queda ITM si el precio cae bajo el strike → margen = (precio − strike) / precio.
+ * NEAR = OTM pero a menos de `nearPct` % del strike.
+ */
+export function strikeDistance(o: Pick<OptionTrade, 'strategy' | 'strike'>, price: number | null | undefined, nearPct = 5): StrikeDistance | null {
+  if (!price || !(price > 0) || !(o.strike > 0)) return null;
+  const diff = o.strategy === 'COVERED_CALL' ? D(o.strike).minus(price) : D(price).minus(o.strike);
+  const cushionPct = toNum(diff.div(price).times(100), 4);
+  const state: MoneynessState = cushionPct < 0 ? 'ITM' : cushionPct < nearPct ? 'NEAR' : 'OTM';
+  return { cushionPct, state };
+}

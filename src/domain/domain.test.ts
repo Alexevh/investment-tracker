@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cashBalances, computePositions, type Ledger } from './ledger';
-import { optionMetrics } from './options';
+import { optionMetrics, strikeDistance } from './options';
 import { incomeItems, totalsByCurrency, totalsInReporting } from './income';
 import { valuePortfolio } from './valuation';
 import { buildSnapshot } from './snapshots';
@@ -210,5 +210,20 @@ describe('agrupación por cuenta', () => {
     expect(g[1].positionsValue).toBe(1000);
     expect(g[1].unrealizedPnl).toBe(0); // +200 KO, −200 O
     expect(g[1].positions.find((p) => p.ticker === 'KO')!.weightPct).toBe(70);
+  });
+});
+
+describe('distancia al strike', () => {
+  it('covered call: OTM si el precio está bajo el strike, ITM si lo supera', () => {
+    expect(strikeDistance({ strategy: 'COVERED_CALL', strike: 110 }, 100)).toEqual({ cushionPct: 10, state: 'OTM' });
+    expect(strikeDistance({ strategy: 'COVERED_CALL', strike: 103 }, 100)).toEqual({ cushionPct: 3, state: 'NEAR' });
+    expect(strikeDistance({ strategy: 'COVERED_CALL', strike: 95 }, 100)).toEqual({ cushionPct: -5, state: 'ITM' });
+  });
+  it('cash secured put: OTM si el precio está sobre el strike, ITM si cae debajo', () => {
+    expect(strikeDistance({ strategy: 'CASH_SECURED_PUT', strike: 90 }, 100)).toEqual({ cushionPct: 10, state: 'OTM' });
+    expect(strikeDistance({ strategy: 'CASH_SECURED_PUT', strike: 105 }, 100)).toEqual({ cushionPct: -5, state: 'ITM' });
+  });
+  it('sin cotización devuelve null', () => {
+    expect(strikeDistance({ strategy: 'CASH_SECURED_PUT', strike: 90 }, undefined)).toBeNull();
   });
 });
