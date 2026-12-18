@@ -5,7 +5,7 @@ import { mergeSettings } from '../db/repositories';
 import { buildFxTable, type FxTable } from '../domain/fx';
 import { valuePortfolio, type PortfolioValuation } from '../domain/valuation';
 import type { Ledger } from '../domain/ledger';
-import type { Account, AppSettings, Broker, FxRate, ID, Instrument, Quote, Snapshot, WatchItem } from '../domain/types';
+import type { Account, AppSettings, Broker, Fundamentals, FxRate, ID, Instrument, Quote, Snapshot, WatchItem } from '../domain/types';
 import { useUiStore } from '../store/uiStore';
 
 export interface AppData {
@@ -14,6 +14,7 @@ export interface AppData {
   instruments: Instrument[];
   ledger: Ledger;
   watchlist: WatchItem[];
+  fundamentals: Map<string, Fundamentals>;
   quotes: Map<string, Quote>;
   fxRates: FxRate[];
   snapshots: Snapshot[];
@@ -24,7 +25,7 @@ export interface AppData {
 /** Todos los datos locales, reactivos a cualquier cambio en IndexedDB. */
 export function useAppData(): AppData | undefined {
   return useLiveQuery(async () => {
-    const [brokers, accounts, instruments, trades, cashMovements, dividends, options, watchlist, quotes, fxRates, snapshots, settingsRow] = await Promise.all([
+    const [brokers, accounts, instruments, trades, cashMovements, dividends, options, watchlist, quotes, fxRates, snapshots, settingsRow, fundamentals] = await Promise.all([
       db.brokers.orderBy('name').toArray(),
       db.accounts.orderBy('name').toArray(),
       db.instruments.toArray(),
@@ -37,6 +38,7 @@ export function useAppData(): AppData | undefined {
       db.fxRates.toArray(),
       db.snapshots.orderBy('id').toArray(),
       db.settings.get('app'),
+      db.fundamentals.toArray(),
     ]);
     const settings = mergeSettings(settingsRow?.value);
     return {
@@ -45,6 +47,7 @@ export function useAppData(): AppData | undefined {
       instruments,
       ledger: { trades, cashMovements, dividends, options },
       watchlist,
+      fundamentals: new Map(fundamentals.map((f) => [f.ticker, f])),
       quotes: new Map(quotes.map((q) => [q.ticker, q])),
       fxRates,
       snapshots,

@@ -132,6 +132,22 @@ Para cambiar el modelo: incrementá `BACKUP_SCHEMA_VERSION`, agregá la migraci�
 - **Diario:** retorno / días de la operación.
 - **Días restantes:** hoy → vencimiento (solo para opciones abiertas).
 
+## Análisis de valor intrínseco (watchlist)
+
+Al agregar una empresa a la watchlist se abre su análisis. El precio objetivo de la alerta es opcional: se puede usar el precio de compra sugerido.
+
+| Modelo | Fórmula | Datos |
+|---|---|---|
+| Graham (revisado, 1974) | V = BPA × (8,5 + 2g) × 4,4 / Y; se muestra también el número de Graham √(22,5 × BPA × VL) | BPA, crecimiento, rendimiento AAA (Y) |
+| Lynch | P/E justo = g + rendimiento por dividendo; V = BPA × (g + div.); ratio (g + div.) / P/E | BPA, crecimiento, dividendo |
+| DCF | FCF por acción: g los años 1–5, convergencia lineal al crecimiento perpetuo en los años 6–10, valor terminal de Gordon, descuento 10 % | FCF, crecimiento |
+| DCF de Pabrai (*The Dhandho Investor*) | g los años 1–5, g/2 los años 6–10, venta a 10× el FCF del año 10, tasa exigida 15 % | FCF, crecimiento |
+
+- **Precio objetivo** = mediana de los modelos que aplican. **Comprar por debajo de** = objetivo × (1 − margen de seguridad, 30 %).
+- **Veredicto**: atractivo (≤ precio de compra), por debajo del valor, cerca del valor justo (hasta +10 %) o caro.
+- **Datos**: Finnhub (`/stock/metric`) y Alpha Vantage (`OVERVIEW`, `CASH_FLOW`, `EARNINGS`; 3 de las 25 llamadas diarias) con la API key del usuario, como máximo cada 7 días. El crecimiento del proveedor es histórico (BPA a 5 años), con tope de 20 %.
+- Cualquier dato se puede corregir a mano. Las correcciones se guardan aparte y una actualización no las pisa. Los supuestos (tasas, tope, margen) son editables. Todo viaja en el backup.
+
 ## Verificación
 
 - **Tests unitarios** (`src/domain/domain.test.ts`): precio medio, ventas, separación por cuenta, efectivo derivado, recompras, métricas de CSP/CC, ingresos por moneda y FX, valuación con faltantes, snapshot y alertas.

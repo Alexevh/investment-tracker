@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from './db';
-import { deleteTrade, loadLedger, saveAccount, saveBroker, saveCashMovement, saveDividend, saveOption, saveTrade, setCashBalance, swapAccountOrder, ValidationError, type OptionInput } from './repositories';
+import { deleteTrade, loadLedger, saveAccount, saveBroker, saveCashMovement, saveDividend, saveOption, saveTrade, saveFundamentalOverrides, setCashBalance, swapAccountOrder, ValidationError, type OptionInput } from './repositories';
 import { cashBalances, computePositions } from '../domain/ledger';
 import { compareAccounts } from '../domain/valuation';
 import { exportBackup, parseBackup, restoreBackup } from '../services/backup/backupService';
@@ -120,6 +120,7 @@ describe('backup JSON', () => {
   it('exporta e importa recuperando el estado íntegro', async () => {
     const { a } = await setup();
     await trade(a.id);
+    await saveFundamentalOverrides('KO', { eps: 2.5, growthPct: 6 });
     await saveDividend({ accountId: a.id, ticker: 'KO', payDate: '2026-04-01', shares: 100, amountPerShare: 0.5, withholdingTax: 7.5, currency: 'USD' });
     await db.settings.put({ key: 'app', value: { reportingCurrency: 'EUR', providers: [{ id: 'finnhub', enabled: true, apiKey: 'SECRET' }], autoRefreshMinutes: 5, cacheTtlMinutes: 5, staleAfterMinutes: 30 } });
     await maintainSnapshots();

@@ -1,7 +1,7 @@
 import { D, toNum } from './money';
 import type { WatchItem } from './types';
 
-export type AlertState = 'TRIGGERED' | 'WAITING' | 'NO_PRICE';
+export type AlertState = 'TRIGGERED' | 'WAITING' | 'NO_PRICE' | 'NO_TARGET';
 /** Posición del precio respecto del objetivo. */
 export type PricePosition = 'REACHED' | 'BELOW' | 'ABOVE';
 
@@ -15,7 +15,10 @@ export interface WatchEvaluation {
 }
 
 export function evaluateWatch(item: Pick<WatchItem, 'targetPrice' | 'alertType' | 'tolerancePct'>, price: number | null | undefined): WatchEvaluation {
-  if (price === null || price === undefined || !(item.targetPrice > 0)) {
+  if (!(item.targetPrice > 0)) {
+    return { price: price ?? null, diffPct: null, position: null, state: 'NO_TARGET', message: 'Sin precio objetivo' };
+  }
+  if (price === null || price === undefined) {
     return { price: price ?? null, diffPct: null, position: null, state: 'NO_PRICE', message: 'Sin cotización' };
   }
   const diffPct = toNum(D(price).minus(item.targetPrice).div(item.targetPrice).times(100), 6);

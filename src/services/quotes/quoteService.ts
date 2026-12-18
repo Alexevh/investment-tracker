@@ -25,7 +25,8 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     });
   });
 
-async function acquireSlot(p: QuoteProvider, signal?: AbortSignal): Promise<void> {
+/** Espera un turno del limitador del proveedor (compartido por cotizaciones y fundamentales). */
+export async function acquireSlot(p: QuoteProvider, signal?: AbortSignal): Promise<void> {
   for (;;) {
     const now = Date.now();
     const log = (callLog.get(p.id) ?? []).filter((t) => now - t < 60_000);
@@ -49,6 +50,11 @@ export const dailyCalls = (id: QuoteProviderId): number => Number(localStorage.g
 function setProviderStatus(id: QuoteProviderId, ok: boolean, message?: string, until?: number) {
   const st = useQuoteStatus.getState();
   st.set({ providerStatus: { ...st.providerStatus, [id]: { ok, message, until } } });
+}
+
+/** Reinicia el registro del limitador (tests). */
+export function resetRateLimiter() {
+  callLog.clear();
 }
 
 /** Limpia pausas (p.ej. después de cambiar una API key). */

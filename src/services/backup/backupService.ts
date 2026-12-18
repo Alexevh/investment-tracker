@@ -11,7 +11,7 @@ import { BACKUP_APP_ID, BACKUP_SCHEMA_VERSION, MIGRATIONS, backupSchema, type Ba
  */
 
 export async function exportBackup(opts: { includeApiKeys: boolean }): Promise<BackupFile> {
-  const [brokers, accounts, instruments, trades, cashMovements, dividends, options, watchlist, snapshots, quotes, fxRates, settings] = await Promise.all([
+  const [brokers, accounts, instruments, trades, cashMovements, dividends, options, watchlist, snapshots, quotes, fxRates, settings, fundamentals] = await Promise.all([
     db.brokers.toArray(),
     db.accounts.toArray(),
     db.instruments.toArray(),
@@ -24,6 +24,7 @@ export async function exportBackup(opts: { includeApiKeys: boolean }): Promise<B
     db.quotes.toArray(),
     db.fxRates.toArray(),
     getSettings(),
+    db.fundamentals.toArray(),
   ]);
   const s: AppSettings = opts.includeApiKeys ? settings : { ...settings, providers: settings.providers.map((p) => ({ ...p, apiKey: '' })) };
   return {
@@ -31,7 +32,7 @@ export async function exportBackup(opts: { includeApiKeys: boolean }): Promise<B
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: nowISO(),
     includesApiKeys: opts.includeApiKeys,
-    data: { brokers, accounts, instruments, trades, cashMovements, dividends, options, watchlist, snapshots, settings: s, quotes, fxRates },
+    data: { brokers, accounts, instruments, trades, cashMovements, dividends, options, watchlist, fundamentals, snapshots, settings: s, quotes, fxRates },
   } as BackupFile;
 }
 
@@ -140,6 +141,7 @@ export function parseBackup(text: string): ParseResult {
       Dividendos: d.dividends.length,
       Opciones: d.options.length,
       Watchlist: d.watchlist.length,
+      'Datos fundamentales': d.fundamentals.length,
       Snapshots: d.snapshots.length,
     },
   };
@@ -166,6 +168,7 @@ export async function restoreBackup(b: BackupFile, opts: { keepCurrentApiKeys: b
     await db.dividends.bulkAdd(d.dividends);
     await db.options.bulkAdd(d.options as never);
     await db.watchlist.bulkAdd(d.watchlist);
+    await db.fundamentals.bulkAdd(d.fundamentals as never);
     await db.snapshots.bulkAdd(d.snapshots as never);
     await db.quotes.bulkAdd(d.quotes as never);
     await db.fxRates.bulkAdd(d.fxRates);

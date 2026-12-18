@@ -90,7 +90,7 @@ export const watchItemSchema = z.object({
   id,
   ticker: z.string().min(1),
   name: z.string(),
-  targetPrice: pos,
+  targetPrice: nonNeg,
   currency: cur,
   alertType: z.enum(['BELOW', 'ABOVE', 'REACH']),
   tolerancePct: nonNeg,
@@ -151,6 +151,33 @@ export const snapshotSchema = z.object({
   notes: opt(z.string()),
 });
 
+const fundamentalsData = z.object({
+  eps: opt(num),
+  bookValuePerShare: opt(num),
+  fcfPerShare: opt(num),
+  growthPct: opt(num),
+  dividendPerShare: opt(num),
+});
+export const fundamentalsSchema = z.object({
+  ticker: z.string().min(1),
+  fetched: fundamentalsData,
+  sources: z.record(z.string(), z.string()).default({}),
+  currency: opt(z.string()),
+  fetchedAt: opt(datetime),
+  fetchError: opt(z.string()),
+  overrides: fundamentalsData,
+  updatedAt: datetime,
+});
+const valuationSchema = z.object({
+  aaaYieldPct: num,
+  maxGrowthPct: num,
+  discountRatePct: num,
+  terminalGrowthPct: num,
+  pabraiDiscountRatePct: num,
+  pabraiExitMultiple: num,
+  marginOfSafetyPct: num,
+});
+
 export const settingsSchema = z.object({
   reportingCurrency: cur,
   providers: z.array(z.object({ id: z.enum(['finnhub', 'twelvedata', 'alphavantage', 'fmp']), enabled: z.boolean(), apiKey: z.string() })),
@@ -158,6 +185,7 @@ export const settingsSchema = z.object({
   cacheTtlMinutes: nonNeg,
   staleAfterMinutes: pos,
   settingsRev: opt(z.number().int()),
+  valuation: opt(valuationSchema),
 });
 
 export const backupSchema = z.object({
@@ -174,6 +202,7 @@ export const backupSchema = z.object({
     dividends: z.array(dividendSchema),
     options: z.array(optionSchema),
     watchlist: z.array(watchItemSchema),
+    fundamentals: z.array(fundamentalsSchema).default([]),
     snapshots: z.array(snapshotSchema),
     settings: settingsSchema,
     quotes: z.array(quoteSchema).default([]),

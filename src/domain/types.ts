@@ -151,6 +151,7 @@ export interface WatchItem {
   id: ID;
   ticker: string;
   name: string;
+  /** Precio objetivo de la alerta; 0 = sin alerta configurada (solo seguimiento/análisis). */
   targetPrice: number;
   currency: Currency;
   /** BELOW: alerta si precio ≤ objetivo. ABOVE: alerta si precio ≥ objetivo. REACH: alerta si |dif| ≤ tolerancia. */
@@ -159,6 +160,65 @@ export interface WatchItem {
   comments?: string;
   createdAt: ISODateTime;
 }
+
+/** Datos fundamentales por acción usados por los modelos de valuación. */
+export interface FundamentalsData {
+  /** Beneficio por acción de los últimos 12 meses. */
+  eps?: number;
+  /** Valor libro (patrimonio neto) por acción. */
+  bookValuePerShare?: number;
+  /** Flujo de caja libre por acción (flujo operativo − capex) / acciones. */
+  fcfPerShare?: number;
+  /** Crecimiento anual esperado de beneficios/FCF para los próximos 5 años, en %. */
+  growthPct?: number;
+  /** Dividendo anual por acción. */
+  dividendPerShare?: number;
+}
+
+export type FundamentalsField = keyof FundamentalsData;
+
+/** Fundamentales de un ticker: lo obtenido del proveedor y las correcciones del usuario, por separado. */
+export interface Fundamentals {
+  ticker: string;
+  fetched: FundamentalsData;
+  /** Proveedor de cada dato obtenido (p.ej. growthPct: 'Alpha Vantage (BPA 2020→2025)'). */
+  sources: Partial<Record<FundamentalsField, string>>;
+  /** Moneda en la que informa el proveedor, si la informa. */
+  currency?: Currency;
+  fetchedAt?: ISODateTime;
+  fetchError?: string;
+  /** Valores ingresados a mano; tienen prioridad sobre los obtenidos. */
+  overrides: FundamentalsData;
+  updatedAt: ISODateTime;
+}
+
+/** Supuestos de los modelos de valor intrínseco (configurables). */
+export interface ValuationAssumptions {
+  /** Rendimiento actual de bonos corporativos AAA (Graham, Y), en %. */
+  aaaYieldPct: number;
+  /** Tope de crecimiento aplicado en todos los modelos, en %. */
+  maxGrowthPct: number;
+  /** Tasa de descuento del DCF clásico, en %. */
+  discountRatePct: number;
+  /** Crecimiento perpetuo del valor terminal del DCF, en %. */
+  terminalGrowthPct: number;
+  /** Tasa exigida (hurdle) del DCF de Pabrai, en %. */
+  pabraiDiscountRatePct: number;
+  /** Múltiplo de salida sobre el FCF del año 10 en el DCF de Pabrai. */
+  pabraiExitMultiple: number;
+  /** Margen de seguridad para el precio de compra, en %. */
+  marginOfSafetyPct: number;
+}
+
+export const DEFAULT_VALUATION: ValuationAssumptions = {
+  aaaYieldPct: 5,
+  maxGrowthPct: 20,
+  discountRatePct: 10,
+  terminalGrowthPct: 2.5,
+  pabraiDiscountRatePct: 15,
+  pabraiExitMultiple: 10,
+  marginOfSafetyPct: 30,
+};
 
 export interface Quote {
   ticker: string;
@@ -210,6 +270,8 @@ export interface AppSettings {
   staleAfterMinutes: number;
   /** Revisión de la política de configuración (para migrar valores por defecto viejos). */
   settingsRev?: number;
+  /** Supuestos del análisis de valor intrínseco (watchlist). */
+  valuation?: ValuationAssumptions;
 }
 
 export const SETTINGS_REV = 2;

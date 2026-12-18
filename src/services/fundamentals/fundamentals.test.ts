@@ -1,0 +1,83 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { db } from '../../db/db';
+import { mergeSettings, saveFundamentalOverrides } from '../../db/repositories';
+import { effectiveFundamentals } from '../../domain/intrinsic';
+import { refreshFundamentals } from './fundamentalsService';
+import { resetRateLimiter } from '../quotes/quoteService';
+
+const store = new Map<string, string>();
+vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+
+// Respuestas con la forma real de cada API (Alpha Vantage verificada con la clave demo).
+const responses: Record<string, unknown> = {
+  'finnhub.io/api/v1/stock/metric': { metric: { epsTTM: 6.5, bookValuePerShareQuarterly: 4.2, epsGrowth5Y: 12.3, currentDividendYieldTTM: 0.5, pfcfShareTTM: 25 } },
+  'function=OVERVIEW': { Symbol: 'IBM', Currency: 'USD', EPS: '11.72', BookValue: '37.6', DividendPerShare: '6.74', SharesOutstanding: '945121000' },
+  'function=CASH_FLOW': { annualReports: [{ fiscalDateEnding: '2025-12-31', operatingCashflow: '13193000000', capitalExpenditures: '1091000000' }] },
+  'function=EARNINGS': {
+    annualEarnings: [
+      { fiscalDateEnding: '2026-09-30', reportedEPS: '7.79' }, // ejercicio en curso: se descarta
+      { fiscalDateEnding: '2025-12-31', reportedEPS: '11.57' },
+      { fiscalDateEnding: '2024-12-31', reportedEPS: '10.33' },
+      { fiscalDateEnding: '2023-12-31', reportedEPS: '9.61' },
+      { fiscalDateEnding: '2022-12-31', reportedEPS: '9.12' },
+      { fiscalDateEnding: '2021-12-31', reportedEPS: '9.97' },
+      { fiscalDateEnding: '2020-12-31', reportedEPS: '8.67' },
+    ],
+  },
+};
+const fetchMock = vi.fn(async (url: string) => {
+  const key = Object.keys(responses).find((k) => url.includes(k));
+  return new Response(JSON.stringify(key ? responses[key] : {}), { status: 200 });
+});
+vi.stubGlobal('fetch', fetchMock);
+
+const settings = (providers: { id: 'finnhub' | 'alphavantage'; enabled: boolean; apiKey: string }[]) => db.settings.put({ key: 'app', value: mergeSettings({ providers }) });
+
+beforeEach(async () => {
+  await Promise.all(db.tables.map((t) => t.clear()));
+  fetchMock.mockClear();
+  resetRateLimiter();
+});
+
+describe('datos fundamentales', () => {
+  it('Finnhub: toma BPA, valor libro, crecimiento y deriva FCF y dividendo del precio', async () => {
+    await settings([{ id: 'finnhub', enabled: true, apiKey: 'k' }]);
+    await db.quotes.put({ ticker: 'AAPL', price: 200, fetchedAt: new Date().toISOString(), provider: 'finnhub' });
+    const f = await refreshFundamentals('aapl');
+    expect(f?.fetched).toEqual({ eps: 6.5, bookValuePerShare: 4.2, growthPct: 12.3, dividendPerShare: 1, fcfPerShare: 8 });
+    expect(f?.sources.fcfPerShare).toContain('pfcfShareTTM');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('Alpha Vantage: FCF = flujo operativo − capex y crecimiento compuesto del BPA de ejercicios completos', async () => {
+    await settings([{ id: 'alphavantage', enabled: true, apiKey: 'k' }]);
+    const f = await refreshFundamentals('IBM');
+    expect(f?.fetched.eps).toBe(11.72);
+    expect(f?.fetched.fcfPerShare).toBeCloseTo((13193000000 - 1091000000) / 945121000, 6);
+    // 2020 (8,67) → 2025 (11,57) en 5 años
+    expect(f?.fetched.growthPct).toBeCloseTo(((11.57 / 8.67) ** (1 / 5) - 1) * 100, 1);
+    expect(f?.currency).toBe('USD');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('no reconsulta durante 7 días y una actualización no borra las correcciones del usuario', async () => {
+    await settings([{ id: 'alphavantage', enabled: true, apiKey: 'k' }]);
+    await refreshFundamentals('IBM');
+    await saveFundamentalOverrides('IBM', { growthPct: 4 });
+    fetchMock.mockClear();
+    resetRateLimiter();
+    await refreshFundamentals('IBM');
+    expect(fetchMock).not.toHaveBeenCalled();
+    const f = await refreshFundamentals('IBM', { force: true });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(effectiveFundamentals(f!).growthPct).toBe(4);
+    expect(f?.fetched.growthPct).toBeGreaterThan(5);
+  });
+
+  it('sin proveedor configurado devuelve null y no consulta', async () => {
+    await settings([]);
+    expect(await refreshFundamentals('IBM')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

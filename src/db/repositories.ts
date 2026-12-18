@@ -6,6 +6,7 @@ import { optionShares } from '../domain/options';
 import { compareAccounts } from '../domain/valuation';
 import {
   DEFAULT_SETTINGS,
+  DEFAULT_VALUATION,
   SETTINGS_REV,
   type Account,
   type AppSettings,
@@ -13,6 +14,8 @@ import {
   type CashMovement,
   type Currency,
   type Dividend,
+  type Fundamentals,
+  type FundamentalsData,
   type ID,
   type ISODate,
   type Instrument,
@@ -59,6 +62,7 @@ export function mergeSettings(v: Partial<AppSettings> | undefined): AppSettings 
     base.staleAfterMinutes = Math.max(base.staleAfterMinutes, 180);
   }
   base.settingsRev = SETTINGS_REV;
+  base.valuation = { ...DEFAULT_VALUATION, ...(v?.valuation ?? {}) };
   return base;
 }
 
@@ -423,7 +427,7 @@ export async function averageCost(accountId: ID, ticker: string, date?: ISODate)
 
 export async function saveWatchItem(w: Omit<WatchItem, 'id' | 'createdAt'> & { id?: ID; createdAt?: string }): Promise<WatchItem> {
   assert(normTicker(w.ticker), 'El ticker es obligatorio');
-  assert(isPos(w.targetPrice), 'El precio objetivo debe ser mayor que 0');
+  assert(isNonNeg(w.targetPrice), 'El precio objetivo no puede ser negativo (0 = sin alerta)');
   assert(isNonNeg(w.tolerancePct), 'La tolerancia no puede ser negativa');
   const row: WatchItem = { ...w, id: w.id ?? newId(), ticker: normTicker(w.ticker), currency: normCur(w.currency), createdAt: w.createdAt ?? nowISO() };
   await db.watchlist.put(row);
@@ -448,4 +452,50 @@ export async function setManualQuote(ticker: string, price: number, currency?: s
 export async function closedSnapshotFor(date: ISODate) {
   const s = await db.snapshots.get(periodOf(date));
   return s?.status === 'CLOSED' ? s : undefined;
+}
+
+// ───────────────────────────── Datos fundamentales ─────────────────────────────
+
+const FUNDAMENTAL_FIELDS: (keyof FundamentalsData)[] = ['eps', 'bookValuePerShare', 'fcfPerShare', 'growthPct', 'dividendPerShare'];
+
+function cleanData(d: FundamentalsData): FundamentalsData {
+  const out: FundamentalsData = {};
+  for (const k of FUNDAMENTAL_FIELDS) {
+    const v = d[k];
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  }
+  return out;
+}
+
+/** Guarda las correcciones manuales de un ticker (reemplaza todas; un campo vacío vuelve al dato del proveedor). */
+export async function saveFundamentalOverrides(ticker: string, overrides: FundamentalsData): Promise<Fundamentals> {
+  const t = normTicker(ticker);
+  assert(t, 'Ticker obligatorio');
+  const o = cleanData(overrides);
+  assert(o.growthPct === undefined || (o.growthPct > -50 && o.growthPct < 100), 'El crecimiento debe estar entre −50 % y 100 %');
+  assert(o.dividendPerShare === undefined || o.dividendPerShare >= 0, 'El dividendo no puede ser negativo');
+  const cur = await db.fundamentals.get(t);
+  const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, ...cur, overrides: o, updatedAt: nowISO() };
+  await db.fundamentals.put(row);
+  return row;
+}
+
+/** Registra lo obtenido de los proveedores sin tocar las correcciones del usuario. */
+export async function saveFetchedFundamentals(ticker: string, r: { data: FundamentalsData; sources: Fundamentals['sources']; currency?: string; error?: string }): Promise<Fundamentals> {
+  const t = normTicker(ticker);
+  const cur = await db.fundamentals.get(t);
+  const hasData = Object.keys(cleanData(r.data)).length > 0;
+  const row: Fundamentals = {
+    ticker: t,
+    overrides: cur?.overrides ?? {},
+    // Si la consulta falla se conservan los datos anteriores.
+    fetched: hasData ? cleanData(r.data) : (cur?.fetched ?? {}),
+    sources: hasData ? r.sources : (cur?.sources ?? {}),
+    currency: hasData ? r.currency : cur?.currency,
+    fetchedAt: hasData ? nowISO() : cur?.fetchedAt,
+    fetchError: r.error,
+    updatedAt: nowISO(),
+  };
+  await db.fundamentals.put(row);
+  return row;
 }

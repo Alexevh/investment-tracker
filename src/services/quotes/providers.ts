@@ -36,7 +36,7 @@ export interface QuoteProvider {
   fetchQuote(symbol: string, apiKey: string, signal?: AbortSignal): Promise<ProviderQuote>;
 }
 
-async function getJson(url: string, signal?: AbortSignal): Promise<{ status: number; body: unknown }> {
+export async function getJson(url: string, signal?: AbortSignal): Promise<{ status: number; body: unknown }> {
   let res: Response;
   try {
     res = await fetch(url, { signal, referrerPolicy: 'no-referrer', credentials: 'omit' });
@@ -55,7 +55,7 @@ async function getJson(url: string, signal?: AbortSignal): Promise<{ status: num
   return { status: res.status, body };
 }
 
-const num = (v: unknown): number | undefined => {
+export const num = (v: unknown): number | undefined => {
   const n = typeof v === 'string' ? Number(v) : typeof v === 'number' ? v : NaN;
   return Number.isFinite(n) ? n : undefined;
 };

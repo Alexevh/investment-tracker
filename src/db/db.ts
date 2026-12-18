@@ -6,6 +6,7 @@ import type {
   CashMovement,
   Dividend,
   FxRate,
+  Fundamentals,
   Instrument,
   OptionTrade,
   Quote,
@@ -38,6 +39,7 @@ export class PortfolioDB extends Dexie {
   fxRates!: EntityTable<FxRate, 'pair'>;
   snapshots!: EntityTable<Snapshot, 'id'>;
   settings!: EntityTable<SettingsRow, 'key'>;
+  fundamentals!: EntityTable<Fundamentals, 'ticker'>;
 
   constructor(name = 'portfolio-tracker') {
     super(name);
@@ -55,10 +57,12 @@ export class PortfolioDB extends Dexie {
       snapshots: 'id, year, status',
       settings: 'key',
     });
+    // v2: datos fundamentales por ticker (análisis de valor intrínseco de la watchlist).
+    this.version(2).stores({ fundamentals: 'ticker' });
   }
 }
 
 export const db = new PortfolioDB();
 
 /** Tablas con datos del usuario (todo menos cachés). */
-export const DATA_TABLES = ['brokers', 'accounts', 'instruments', 'trades', 'cashMovements', 'dividends', 'options', 'watchlist', 'snapshots', 'settings'] as const;
+export const DATA_TABLES = ['brokers', 'accounts', 'instruments', 'trades', 'cashMovements', 'dividends', 'options', 'watchlist', 'fundamentals', 'snapshots', 'settings'] as const;
