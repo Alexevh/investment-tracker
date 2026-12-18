@@ -1,0 +1,48 @@
+import { D, toNum } from './money';
+import type { WatchItem } from './types';
+
+export type AlertState = 'TRIGGERED' | 'WAITING' | 'NO_PRICE';
+/** Posición del precio respecto del objetivo. */
+export type PricePosition = 'REACHED' | 'BELOW' | 'ABOVE';
+
+export interface WatchEvaluation {
+  price: number | null;
+  /** (precio − objetivo) / objetivo × 100. Negativo = por debajo del objetivo. */
+  diffPct: number | null;
+  position: PricePosition | null;
+  state: AlertState;
+  message: string;
+}
+
+export function evaluateWatch(item: Pick<WatchItem, 'targetPrice' | 'alertType' | 'tolerancePct'>, price: number | null | undefined): WatchEvaluation {
+  if (price === null || price === undefined || !(item.targetPrice > 0)) {
+    return { price: price ?? null, diffPct: null, position: null, state: 'NO_PRICE', message: 'Sin cotización' };
+  }
+  const diffPct = toNum(D(price).minus(item.targetPrice).div(item.targetPrice).times(100), 6);
+  const tol = Math.max(0, item.tolerancePct ?? 0);
+  const position: PricePosition = Math.abs(diffPct) <= tol ? 'REACHED' : diffPct < 0 ? 'BELOW' : 'ABOVE';
+  let triggered: boolean;
+  switch (item.alertType) {
+    case 'BELOW':
+      triggered = price <= item.targetPrice || position === 'REACHED';
+      break;
+    case 'ABOVE':
+      triggered = price >= item.targetPrice || position === 'REACHED';
+      break;
+    default:
+      triggered = position === 'REACHED';
+  }
+  const message =
+    position === 'REACHED'
+      ? 'Precio objetivo alcanzado'
+      : position === 'BELOW'
+        ? 'Cotización por debajo del objetivo'
+        : 'Cotización por encima del objetivo';
+  return { price, diffPct, position, state: triggered ? 'TRIGGERED' : 'WAITING', message };
+}
+
+export const ALERT_TYPE_LABEL: Record<WatchItem['alertType'], string> = {
+  BELOW: 'Avisar si cae a/por debajo del objetivo',
+  ABOVE: 'Avisar si sube a/por encima del objetivo',
+  REACH: 'Avisar al alcanzar el objetivo (± tolerancia)',
+};

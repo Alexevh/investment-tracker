@@ -1,0 +1,311 @@
+/**
+ * Modelos de datos del dominio.
+ *
+ * Principio central: el LEDGER es la fuente de verdad. Las posiciones y los saldos de
+ * efectivo NO se almacenan: se derivan de Trades, CashMovements, Dividends y OptionTrades.
+ * Así no existe doble contabilidad y el estado puede reconstruirse a cualquier fecha.
+ *
+ * Los importes se guardan como `number` (JSON-friendly) y toda la aritmética se hace con
+ * decimal.js en src/domain/money.ts. Un number con <=15 dígitos significativos se
+ * convierte a Decimal sin pérdida, por lo que el redondeo solo ocurre al mostrar.
+ */
+
+export type ID = string;
+/** Código ISO 4217, p.ej. "USD", "EUR". */
+export type Currency = string;
+/** Fecha calendario local "YYYY-MM-DD". */
+export type ISODate = string;
+/** Timestamp ISO 8601 completo. */
+export type ISODateTime = string;
+/** Período mensual "YYYY-MM". */
+export type PeriodKey = string;
+
+export interface Broker {
+  id: ID;
+  name: string;
+  notes?: string;
+  createdAt: ISODateTime;
+}
+
+export interface Account {
+  id: ID;
+  brokerId: ID;
+  name: string;
+  baseCurrency: Currency;
+  notes?: string;
+  createdAt: ISODateTime;
+}
+
+/** Metadatos de un ticker, compartidos por todas las cuentas. */
+export interface Instrument {
+  ticker: string;
+  name: string;
+  currency: Currency;
+  /** Símbolo alternativo para el proveedor de cotizaciones (p.ej. "SAN.MC"). */
+  quoteSymbol?: string;
+  notes?: string;
+}
+
+export type TradeSide = 'BUY' | 'SELL';
+
+export interface TradeOrigin {
+  kind: 'OPTION_ASSIGNMENT';
+  optionId: ID;
+}
+
+/** Compra o venta de acciones. Una "posición" es el agregado de sus trades. */
+export interface Trade {
+  id: ID;
+  accountId: ID;
+  ticker: string;
+  side: TradeSide;
+  date: ISODate;
+  quantity: number;
+  price: number;
+  fees: number;
+  currency: Currency;
+  /**
+   * false para cargar posiciones preexistentes o transferidas sin mover el efectivo
+   * de la cuenta (el efectivo se carga aparte con un ajuste de saldo).
+   */
+  affectsCash: boolean;
+  origin?: TradeOrigin;
+  notes?: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export type CashMovementType = 'DEPOSIT' | 'WITHDRAWAL' | 'FEE' | 'INTEREST' | 'ADJUSTMENT';
+
+export interface CashMovement {
+  id: ID;
+  accountId: ID;
+  date: ISODate;
+  type: CashMovementType;
+  /** Positivo para DEPOSIT/WITHDRAWAL/FEE/INTEREST (el signo lo da el tipo); con signo para ADJUSTMENT. */
+  amount: number;
+  currency: Currency;
+  notes?: string;
+  createdAt: ISODateTime;
+}
+
+export interface Dividend {
+  id: ID;
+  accountId: ID;
+  ticker: string;
+  payDate: ISODate;
+  exDate?: ISODate;
+  shares: number;
+  amountPerShare: number;
+  /** shares × amountPerShare */
+  grossAmount: number;
+  withholdingTax: number;
+  /** Importe efectivamente recibido (bruto − retención). Es el que impacta el efectivo y el cash flow. */
+  netAmount: number;
+  currency: Currency;
+  notes?: string;
+  createdAt: ISODateTime;
+}
+
+export type OptionStrategy = 'COVERED_CALL' | 'CASH_SECURED_PUT';
+export type OptionType = 'CALL' | 'PUT';
+export type OptionStatus = 'OPEN' | 'CLOSED' | 'EXPIRED' | 'ASSIGNED';
+/** Base para calcular el capital comprometido de una Covered Call. */
+export type CoveredCallReference = 'STRIKE' | 'UNDERLYING_AT_OPEN' | 'AVG_COST' | 'MANUAL';
+
+/** Venta de una opción (Covered Call o Cash Secured Put). */
+export interface OptionTrade {
+  id: ID;
+  accountId: ID;
+  underlying: string;
+  strategy: OptionStrategy;
+  optionType: OptionType;
+  strike: number;
+  openDate: ISODate;
+  expirationDate: ISODate;
+  contracts: number;
+  multiplier: number;
+  premiumPerShare: number;
+  openFees: number;
+  currency: Currency;
+  /** Solo Covered Call: precio de referencia por acción para el capital comprometido. */
+  referenceBasis?: CoveredCallReference;
+  referencePrice?: number;
+  status: OptionStatus;
+  closeDate?: ISODate;
+  /** Precio por acción pagado al recomprar (status CLOSED). */
+  closePricePerShare?: number;
+  closeFees?: number;
+  /** Trade generado automáticamente al asignarse. */
+  assignmentTradeId?: ID;
+  notes?: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export type WatchAlertType = 'BELOW' | 'ABOVE' | 'REACH';
+
+export interface WatchItem {
+  id: ID;
+  ticker: string;
+  name: string;
+  targetPrice: number;
+  currency: Currency;
+  /** BELOW: alerta si precio ≤ objetivo. ABOVE: alerta si precio ≥ objetivo. REACH: alerta si |dif| ≤ tolerancia. */
+  alertType: WatchAlertType;
+  tolerancePct: number;
+  comments?: string;
+  createdAt: ISODateTime;
+}
+
+export interface Quote {
+  ticker: string;
+  price: number;
+  currency?: Currency;
+  previousClose?: number;
+  change?: number;
+  changePct?: number;
+  /** Momento del dato según el proveedor (último trade / cierre). */
+  marketTime?: ISODateTime;
+  /** Momento en que la app obtuvo el dato. */
+  fetchedAt: ISODateTime;
+  provider: string;
+  manual?: boolean;
+}
+
+/** 1 unidad de `base` = `rate` unidades de `quote`. `base` es siempre la moneda de reporte. */
+export interface FxRate {
+  pair: string; // "USD/EUR"
+  base: Currency;
+  quote: Currency;
+  rate: number;
+  date: ISODate;
+  fetchedAt: ISODateTime;
+  source: string;
+  manual?: boolean;
+}
+
+export type QuoteProviderId = 'finnhub' | 'twelvedata' | 'alphavantage' | 'fmp';
+
+export interface ProviderConfig {
+  id: QuoteProviderId;
+  enabled: boolean;
+  apiKey: string;
+}
+
+export interface AppSettings {
+  reportingCurrency: Currency;
+  providers: ProviderConfig[];
+  /** Minutos entre refrescos automáticos (0 = desactivado). */
+  autoRefreshMinutes: number;
+  /** No volver a consultar una cotización obtenida hace menos de N minutos. */
+  cacheTtlMinutes: number;
+  /** Una cotización obtenida hace más de N minutos se marca como desactualizada. */
+  staleAfterMinutes: number;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  reportingCurrency: 'USD',
+  providers: [
+    { id: 'finnhub', enabled: true, apiKey: '' },
+    { id: 'twelvedata', enabled: true, apiKey: '' },
+    { id: 'alphavantage', enabled: false, apiKey: '' },
+    { id: 'fmp', enabled: false, apiKey: '' },
+  ],
+  autoRefreshMinutes: 15,
+  cacheTtlMinutes: 5,
+  staleAfterMinutes: 60,
+};
+
+// ───────────────────────────── Snapshots ─────────────────────────────
+
+export type SnapshotStatus = 'OPEN' | 'CLOSED';
+export type SnapshotSource = 'AUTO' | 'MANUAL' | 'RECONSTRUCTED';
+
+export interface SnapshotAccount {
+  accountId: ID;
+  accountName: string;
+  brokerId: ID;
+  brokerName: string;
+  baseCurrency: Currency;
+  /** Efectivo por moneda en la moneda original. */
+  cash: Record<Currency, number>;
+  /** Efectivo total convertido a moneda de reporte (null si falta algún tipo de cambio). */
+  cashReporting: number | null;
+}
+
+export interface SnapshotPosition {
+  accountId: ID;
+  ticker: string;
+  name: string;
+  quantity: number;
+  avgCost: number;
+  costBasis: number;
+  currency: Currency;
+  price: number | null;
+  priceAsOf: ISODateTime | null;
+  priceSource: string | null;
+  marketValue: number | null;
+  marketValueReporting: number | null;
+  costBasisReporting: number | null;
+}
+
+export interface IncomeTotals {
+  dividends: number;
+  premiums: number;
+  buybacks: number;
+  net: number;
+}
+
+export interface SnapshotCorrection {
+  at: ISODateTime;
+  reason: string;
+  description: string;
+}
+
+export interface AllocationSlice {
+  key: string;
+  label: string;
+  value: number;
+  pct: number;
+}
+
+export interface Snapshot {
+  id: PeriodKey;
+  year: number;
+  month: number; // 1-12
+  status: SnapshotStatus;
+  source: SnapshotSource;
+  /** Último día del período: el ledger se evalúa hasta esta fecha inclusive. */
+  periodEnd: ISODate;
+  generatedAt: ISODateTime;
+  closedAt?: ISODateTime;
+  reportingCurrency: Currency;
+  /** Tipos de cambio usados (1 reporting = rate moneda). */
+  fxRates: Record<Currency, { rate: number; date: ISODate; source: string }>;
+  accounts: SnapshotAccount[];
+  positions: SnapshotPosition[];
+  totals: {
+    positionsValue: number;
+    cash: number;
+    totalValue: number;
+    invested: number;
+    unrealizedPnl: number;
+    missingQuotes: string[];
+    missingFx: Currency[];
+  };
+  income: {
+    month: IncomeTotals;
+    ytd: IncomeTotals;
+    cumulative: IncomeTotals;
+    /** Ingresos del mes en moneda original. */
+    monthByCurrency: Record<Currency, IncomeTotals>;
+  };
+  allocation: {
+    byTicker: AllocationSlice[];
+    byAccount: AllocationSlice[];
+    cashVsInvested: AllocationSlice[];
+  };
+  corrections: SnapshotCorrection[];
+  notes?: string;
+}
