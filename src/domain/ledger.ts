@@ -202,3 +202,23 @@ export function cashBalances(ledger: Ledger, asOf?: ISODate): Map<ID, CurrencyBa
   }
   return out;
 }
+
+/** Verifica que ninguna posición quede en negativo en ningún momento. Devuelve los errores encontrados. */
+export function validateTradeSequences(trades: Trade[]): string[] {
+  const errors: string[] = [];
+  const groups = new Map<string, Trade[]>();
+  for (const t of trades) groups.set(positionKey(t.accountId, t.ticker), [...(groups.get(positionKey(t.accountId, t.ticker)) ?? []), t]);
+  for (const list of groups.values()) {
+    let qty = D(0);
+    const currencies = new Set(list.map((t) => t.currency));
+    if (currencies.size > 1) errors.push(`${list[0].ticker} (cuenta ${list[0].accountId}) tiene operaciones en varias monedas: ${[...currencies].join(', ')}`);
+    for (const t of list.sort(byDateThenCreated<Trade>((x) => x.date))) {
+      qty = t.side === 'BUY' ? qty.plus(t.quantity) : qty.minus(t.quantity);
+      if (qty.isNegative()) {
+        errors.push(`${t.ticker} (cuenta ${t.accountId}) queda en negativo el ${t.date}`);
+        break;
+      }
+    }
+  }
+  return errors;
+}

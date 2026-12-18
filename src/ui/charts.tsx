@@ -114,7 +114,8 @@ export interface SeriesDef {
 /** Barras apiladas por período (p.ej. dividendos + primas por mes). */
 export function StackedBars({ data, series, currency, xKey = 'label', height = 260 }: { data: Record<string, number | string>[]; series: SeriesDef[]; currency: string; xKey?: string; height?: number }) {
   const t = useChartTheme();
-  if (data.length === 0) return <EmptyState>Sin datos</EmptyState>;
+  const allZero = data.every((d) => series.every((s) => !Number(d[s.key])));
+  if (data.length === 0 || allZero) return <EmptyState>Sin ingresos en el período</EmptyState>;
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }} barCategoryGap="25%">

@@ -1,0 +1,156 @@
+# Investment Portfolio Tracker
+
+Aplicación web (SPA) para el seguimiento personal de inversiones: acciones en varios brokers y cuentas, opciones (Covered Calls y Cash Secured Puts), dividendos, cash flow, watchlist con alertas y snapshots mensuales.
+
+**Privacidad:** no hay backend ni base de datos remota. Todo se guarda en el navegador (IndexedDB). Las únicas conexiones salientes son las consultas de cotizaciones, que envían solo el ticker y tu API key al proveedor que elijas, y las de tipos de cambio (Frankfurter, sin clave).
+
+## Uso
+
+```bash
+npm install
+npm run dev        # desarrollo: http://localhost:5173
+npm run build      # build estático en dist/
+npm run preview    # sirve dist/ localmente
+npm test           # tests de dominio e integración (Vitest + fake-indexeddb)
+npm run typecheck
+```
+
+`dist/` puede publicarse en cualquier hosting estático (GitHub Pages, Netlify, una carpeta local, etc.). Usa rutas con hash (`#/...`) y `base: './'`, así que no necesita reglas de reescritura y funciona en una subruta.
+
+### Primeros pasos
+
+1. **Configuración → Proveedores de cotizaciones:** pegá una API key gratuita de Finnhub o Twelve Data y tocá *Probar*.
+2. **Cuentas y Cash:** creá los brokers y sus cuentas. Con *Fijar saldo* cargás el efectivo actual.
+3. **Posiciones → Registrar operación:** cargá cada posición. Para las que ya tenías, desmarcá *Descontar el importe del efectivo*.
+4. Registrá opciones y dividendos en sus pestañas.
+5. **Exportá un backup periódicamente** (Configuración → Exportar backup completo). Si borrás los datos del sitio en el navegador, perdés la información.
+
+## Proveedores de cotizaciones (verificado en diciembre de 2026)
+
+| Proveedor | Clave | Plan gratuito | CORS | Uso en la app |
+|---|---|---|---|---|
+| Finnhub | Sí | ~60 llamadas/min; tiempo real en EE. UU.; no informa la moneda | ✅ | Principal |
+| Twelve Data | Sí | 8 créditos/min, 800/día (1 por símbolo); cobertura global | ✅ | Respaldo |
+| Alpha Vantage | Sí | 25/día, 5/min | ✅ | Último recurso (desactivado por defecto) |
+| Financial Modeling Prep | Sí | 250/día, EOD, principalmente EE. UU. (`/stable`) | ✅ | Opcional (desactivado) |
+| Stooq | Clave vía CAPTCHA (desde mar-2026) | — | ❌ | No usado |
+| Yahoo Finance (no oficial) | — | — | ❌ | No usado |
+| Frankfurter (FX, BCE) | No | uso razonable | ✅ | Tipos de cambio |
+
+**Cómo funciona:**
+
+- **Caché:** un ticker no se vuelve a consultar dentro del TTL configurado (5 min por defecto).
+- **Refresco automático:** cada N minutos, solo con la pestaña visible. También hay un botón de actualización manual.
+- **Limitador por proveedor:** una ventana deslizante de 60 s respeta el plan gratuito.
+- **Fallback:** si un proveedor falla para un ticker, se prueba el siguiente.
+- **Pausas por error:** una clave inválida pausa ese proveedor 30 min y un límite alcanzado lo pausa 2 min. La app sigue funcionando con los últimos precios.
+- **Antigüedad visible:** cada cotización muestra fuente, fecha de obtención y fecha del dato de mercado. Se marca *desactualizada* según el umbral configurado.
+- **Precio manual:** está disponible por ticker y el próximo refresco exitoso lo reemplaza.
+- **Mercados no estadounidenses:** se configura un *símbolo para el proveedor* por instrumento (p. ej. `SAN.MC`).
+
+**Limitaciones conocidas:**
+
+- **Claves visibles en el navegador:** las API keys quedan en IndexedDB y cualquiera con acceso al perfil del navegador puede leerlas. Usá claves gratuitas.
+- **Sin proxy a propósito:** Yahoo y Stooq bloquean llamadas desde el navegador (CORS). Usarlos requeriría un proxy, y este proyecto evita deliberadamente cualquier backend.
+- **Divisas de Frankfurter:** cubre las monedas del BCE. Para otras (ARS, UYU, …) cargá el tipo de cambio manualmente en Configuración.
+- **Fines de semana y feriados:** el dato de mercado es el del último cierre. La app lo muestra, pero no lo trata como error.
+
+## Arquitectura
+
+```
+src/
+  domain/        Modelos y cálculos financieros puros (sin React ni IndexedDB) — testeados
+    types.ts       Modelo de datos
+    money.ts       Aritmética decimal (decimal.js) y acumulador por moneda
+    ledger.ts      Derivación de posiciones (costo promedio ponderado) y efectivo
+    options.ts     Prima, capital comprometido, retornos, días, break-even
+    income.ts      Ingresos (dividendos/primas/costos) por mes, año y moneda
+    valuation.ts   Valuación consolidada con FX, distribución
+    fx.ts          Conversión a moneda de reporte (nunca asume 1:1)
+    snapshots.ts   Construcción de snapshots mensuales
+    watchlist.ts   Evaluación de alertas
+  db/            Dexie (IndexedDB) + repositorios con validaciones de negocio
+  services/
+    quotes/        Abstracción de proveedores, caché, limitador y fallback
+    fx/            Tipos de cambio (Frankfurter + manuales)
+    snapshotService.ts  Ciclo de vida de snapshots
+    backup/        Esquema Zod versionado, migraciones, export/import
+  store/         Zustand: filtros de UI (localStorage) y estado de cotizaciones
+  hooks/         Suscripción reactiva a IndexedDB (useLiveQuery) y valuación memoizada
+  app/           Layout, contexto de datos, tareas en segundo plano
+  pages/         Vistas
+  ui/            Componentes, formato, tabla ordenable, gráficos (Recharts)
+```
+
+Stack: React 19, TypeScript, Vite, Mantine 8, Recharts 3, Zustand, Dexie 4, Zod 4 y decimal.js.
+
+### Decisiones de consistencia financiera
+
+- **El ledger es la fuente de verdad.** Posiciones y efectivo no se almacenan: se derivan de las compras/ventas, movimientos de efectivo, dividendos y opciones. Cada registro impacta una sola vez, así que no puede haber doble conteo.
+  - Una venta siempre queda registrada.
+  - El sistema rechaza cualquier alta, edición o borrado que deje una posición en negativo en algún momento, incluso retroactivamente.
+  - Una posición no admite operaciones en monedas distintas.
+- **Precio medio:** costo promedio ponderado. Las comisiones de compra se suman al costo. Las ventas generan ganancia realizada y el precio medio no cambia.
+- **Capital invertido, valor de mercado y efectivo** se muestran por separado. Lo mismo con la ganancia realizada (ventas) frente a la no realizada (cotización), y con los ingresos cobrados (dividendos/primas) frente a las ganancias.
+- **Opciones:** la prima entra al efectivo al abrir. Mientras la opción está abierta se muestra como *cobrada, no realizada*. El resultado neto (prima − recompra − comisiones) solo existe cuando la operación finaliza. Al marcar una opción como **asignada** se genera automáticamente la compra (CSP) o la venta (CC) de las acciones al strike, vinculada a la opción. Si cambia el estado, esa operación se elimina.
+- **Monedas:** el efectivo se lleva por cuenta y por moneda. Los totales consolidados usan la moneda de reporte con el tipo de cambio mostrado. Si falta un tipo de cambio, el importe se excluye y se señala: nunca se suma como equivalente.
+- **Precisión:** la aritmética usa `decimal.js` y se redondea solo al mostrar.
+
+### Snapshots mensuales
+
+- **Período:** como máximo un snapshot por mes (`YYYY-MM`). El ledger se evalúa hasta el último día del mes, así que la composición es exacta.
+- **Mes en curso:** su snapshot está *abierto* y se actualiza automáticamente.
+- **Cambio de mes:** el snapshot anterior se *cierra*. Se recalcula con el ledger al cierre y con los precios y tipos de cambio que tenía congelados, y desde ahí es inmutable.
+- **Correcciones:** solo se hacen de forma explícita y quedan registradas con su motivo. Recalculan con las operaciones cargadas tarde y permiten corregir precios.
+- **Meses sin snapshot:** si la app no se abrió en algún mes, ese mes puede *reconstruirse*. La composición es exacta, pero los precios son los actuales y quedan marcados como no históricos.
+- **Contenido:** cada snapshot guarda el efectivo por cuenta y moneda, las posiciones (cantidad, precio medio, cotización usada con su fecha y fuente), los totales, los ingresos (mes, año y acumulado, también por moneda original), la distribución, los tipos de cambio usados y el registro de correcciones.
+
+### Backup JSON
+
+- **Contenido:** un único archivo con `app`, `schemaVersion`, `exportedAt` y `data`. Incluye todas las tablas y la configuración. Las API keys solo se incluyen si lo marcás.
+- **Validación de la importación:**
+  - formato JSON;
+  - identificador de la app;
+  - versión de esquema (rechaza versiones futuras y migra las anteriores vía `MIGRATIONS`);
+  - tipos con Zod;
+  - integridad referencial (IDs únicos y referencias existentes);
+  - consistencia del ledger (sin posiciones negativas, opciones asignadas con su operación vinculada).
+- **Restauración atómica:** se hace en una única transacción. Si algo falla, los datos actuales quedan intactos.
+
+Para cambiar el modelo: incrementá `BACKUP_SCHEMA_VERSION`, agregá la migración en `MIGRATIONS` y una nueva `version()` en `src/db/db.ts`.
+
+## Fórmulas de opciones
+
+- **Prima total:** prima por acción × multiplicador × contratos.
+- **Capital comprometido:**
+  - CSP: strike × multiplicador × contratos.
+  - CC: precio de referencia × multiplicador × contratos. La referencia puede ser la cotización al abrir, el precio medio, el strike o un valor manual, y queda fija.
+- **Retorno:** prima total / capital × 100.
+- **Anualizado:** retorno × 365 / días de la operación (apertura → vencimiento).
+- **Diario:** retorno / días de la operación.
+- **Días restantes:** hoy → vencimiento (solo para opciones abiertas).
+
+## Verificación
+
+- **Tests unitarios** (`src/domain/domain.test.ts`): precio medio, ventas, separación por cuenta, efectivo derivado, recompras, métricas de CSP/CC, ingresos por moneda y FX, valuación con faltantes, snapshot y alertas.
+- **Tests de integración** (`src/db/integration.test.ts`, IndexedDB simulada):
+  - reglas del ledger;
+  - asignación de opciones;
+  - cierre de mes con precios congelados;
+  - corrección registrada;
+  - round-trip del backup;
+  - rechazo de backups inválidos.
+
+Todos estos criterios de aceptación tienen cobertura automatizada o los verificó un flujo E2E en Chrome headless:
+
+- brokers y cuentas;
+- posiciones en distintas cuentas;
+- valor consolidado;
+- CC/CSP con cálculo de retornos;
+- dividendos y cash flow;
+- watchlist con alertas;
+- snapshots;
+- export/import;
+- persistencia tras recargar.
+
+Las cotizaciones en vivo se verificaron contra Twelve Data y Alpha Vantage con sus claves *demo* públicas.

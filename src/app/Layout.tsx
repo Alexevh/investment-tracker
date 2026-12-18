@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
 import { NavLink as RouterLink, Outlet, useLocation } from 'react-router-dom';
-import { ActionIcon, AppShell, Badge, Burger, Group, NavLink, Select, Text, Tooltip, useMantineColorScheme, useComputedColorScheme } from '@mantine/core';
+import { ActionIcon, AppShell, Badge, Burger, Center, Group, Loader, NavLink, Select, Text, Tooltip, useMantineColorScheme, useComputedColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import {
@@ -170,7 +170,15 @@ export function Layout() {
         </Text>
       </AppShell.Navbar>
       <AppShell.Main>
-        <Outlet />
+        <Suspense
+          fallback={
+            <Center h="40vh">
+              <Loader size="sm" />
+            </Center>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </AppShell.Main>
     </AppShell>
   );

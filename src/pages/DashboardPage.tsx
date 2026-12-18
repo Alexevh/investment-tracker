@@ -69,7 +69,7 @@ export function DashboardPage() {
 
       <SimpleGrid cols={{ base: 2, md: 3, xl: 5 }} mb="md">
         <KpiCard label="Valor total del portfolio" value={<ReportingTotal value={t.totalValue} currency={rc} missingFx={v.missingFx} />} sub="Posiciones + Cash" />
-        <KpiCard label="Valor de las posiciones" value={fmtMoney(t.positionsValue, rc)} sub={`${v.positions.length} posiciones`} />
+        <KpiCard label="Valor de las posiciones" value={fmtMoney(t.positionsValue, rc)} sub={`${v.positions.length} ${v.positions.length === 1 ? 'posición' : 'posiciones'}`} />
         <KpiCard label="Capital invertido" value={fmtMoney(t.invested, rc)} hint="Costo (precio medio × cantidad + comisiones) de las posiciones abiertas." />
         <KpiCard label="Cash disponible" value={fmtMoney(t.cash, rc)} color={t.cash < 0 ? 'red.7' : undefined} />
         <KpiCard
