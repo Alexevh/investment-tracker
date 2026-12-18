@@ -17,7 +17,7 @@ export function fmtMoney(v: number | null | undefined, currency: string, opts: {
   const dp = opts.dp ?? 2;
   try {
     const f = nf(`m:${currency}:${dp}:${opts.sign}`, () =>
-      new Intl.NumberFormat('es-ES', { style: 'currency', currency, minimumFractionDigits: dp, maximumFractionDigits: dp, signDisplay: opts.sign ? 'exceptZero' : 'auto' }),
+      new Intl.NumberFormat('es-ES', { useGrouping: 'always', style: 'currency', currency, minimumFractionDigits: dp, maximumFractionDigits: dp, signDisplay: opts.sign ? 'exceptZero' : 'auto' }),
     );
     return f.format(v);
   } catch {
@@ -27,7 +27,7 @@ export function fmtMoney(v: number | null | undefined, currency: string, opts: {
 
 export function fmtNum(v: number | null | undefined, dp = 2, maxDp = dp): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-  return nf(`n:${dp}:${maxDp}`, () => new Intl.NumberFormat('es-ES', { minimumFractionDigits: dp, maximumFractionDigits: maxDp })).format(v);
+  return nf(`n:${dp}:${maxDp}`, () => new Intl.NumberFormat('es-ES', { useGrouping: 'always', minimumFractionDigits: dp, maximumFractionDigits: maxDp })).format(v);
 }
 
 /** Cantidades: hasta 6 decimales para acciones fraccionarias. */

@@ -199,7 +199,8 @@ export function valuePortfolio(input: ValuationInput): PortfolioValuation {
 type Decimal = ReturnType<typeof D>;
 
 /** Agrupa importes en porciones con porcentaje (para gráficos de distribución). */
-export function toSlices(entries: { key: string; label: string; value: number }[]): AllocationSlice[] {
+/** @param sortByValue false conserva el orden de entrada (colores estables por categoría). */
+export function toSlices(entries: { key: string; label: string; value: number }[], sortByValue = true): AllocationSlice[] {
   const merged = new Map<string, { key: string; label: string; value: Decimal }>();
   for (const e of entries) {
     const prev = merged.get(e.key);
@@ -210,7 +211,7 @@ export function toSlices(entries: { key: string; label: string; value: number }[
   return [...merged.values()]
     .filter((e) => !e.value.isZero())
     .map((e) => ({ key: e.key, label: e.label, value: toNum(e.value), pct: total.isZero() ? 0 : toNum(e.value.div(total).times(100), 4) }))
-    .sort((a, b) => b.value - a.value);
+    .sort((a, b) => (sortByValue ? b.value - a.value : 0));
 }
 
 export function allocationOf(v: PortfolioValuation) {
@@ -227,6 +228,6 @@ export function allocationOf(v: PortfolioValuation) {
     cashVsInvested: toSlices([
       { key: 'positions', label: 'Acciones', value: v.totals.positionsValue },
       { key: 'cash', label: 'Cash', value: Math.max(0, v.totals.cash) },
-    ]),
+    ], false),
   };
 }

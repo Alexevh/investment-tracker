@@ -72,7 +72,7 @@ export function AllocationBars({ slices, currency, top = 10, height }: { slices:
             ) : null
           }
         />
-        <Bar dataKey="value" radius={[0, 4, 4, 0]}>
+        <Bar dataKey="value" radius={[0, 4, 4, 0]} isAnimationActive={false}>
           <LabelList dataKey="pctLabel" position="right" style={{ fontSize: 11, fill: t.axis }} />
           {rows.map((r) => (
             <Cell key={r.key} fill={r.key === '__other' ? t.other : t.series[0]} />
@@ -137,7 +137,7 @@ export function StackedBars({ data, series, currency, xKey = 'label', height = 2
         />
         {series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} iconType="square" iconSize={10} />}
         {series.map((s, i) => (
-          <Bar key={s.key} dataKey={s.key} name={s.label} stackId="a" fill={t.series[i]} stroke={t.surface} strokeWidth={1} radius={i === series.length - 1 ? [4, 4, 0, 0] : 0} />
+          <Bar key={s.key} dataKey={s.key} name={s.label} stackId="a" isAnimationActive={false} fill={t.series[i]} stroke={t.surface} strokeWidth={1} radius={i === series.length - 1 ? [4, 4, 0, 0] : 0} />
         ))}
       </BarChart>
     </ResponsiveContainer>
@@ -153,14 +153,14 @@ export function ValueLine({ data, currency, height = 260, dataKey = 'value', xKe
       <LineChart data={data} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
         <CartesianGrid vertical={false} stroke={t.grid} />
         <XAxis dataKey={xKey} tick={{ fontSize: 11, fill: t.axis }} axisLine={false} tickLine={false} />
-        <YAxis tickFormatter={compact} tick={{ fontSize: 11, fill: t.axis }} axisLine={false} tickLine={false} width={52} domain={['auto', 'auto']} />
+        <YAxis tickFormatter={compact} tick={{ fontSize: 11, fill: t.axis }} axisLine={false} tickLine={false} width={52} domain={[0, 'auto']} />
         <Tooltip
           cursor={{ stroke: t.axis, strokeDasharray: '3 3' }}
           content={({ active, payload, label }) =>
             active && payload?.[0] ? <TooltipBox title={String(label)} rows={[{ label: 'Valor', value: fmtMoney(Number(payload[0].value), currency), color: t.series[0] }]} /> : null
           }
         />
-        <Line type="monotone" dataKey={dataKey} stroke={t.series[0]} strokeWidth={2} dot={{ r: 4, fill: t.series[0], stroke: t.surface, strokeWidth: 2 }} activeDot={{ r: 5 }} connectNulls />
+        <Line type="monotone" isAnimationActive={false} dataKey={dataKey} stroke={t.series[0]} strokeWidth={2} dot={{ r: 4, fill: t.series[0], stroke: t.surface, strokeWidth: 2 }} activeDot={{ r: 5 }} connectNulls />
       </LineChart>
     </ResponsiveContainer>
   );
