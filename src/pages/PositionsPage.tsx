@@ -51,8 +51,11 @@ export function TradeModal({ draft, onClose }: { draft: TradeDraft; onClose: () 
     notes: draft.notes ?? '',
   });
   const [closedWarn, setClosedWarn] = useState(false);
-  const [priceMode, setPriceMode] = useState<'unit' | 'total'>('unit');
-  const [totalInput, setTotalInput] = useState<number | string>('');
+  // Por defecto se carga el IMPORTE TOTAL de la operación; el precio por acción se calcula.
+  const [priceMode, setPriceMode] = useState<'unit' | 'total'>('total');
+  const [totalInput, setTotalInput] = useState<number | string>(
+    draft.quantity !== undefined && draft.price !== undefined ? toNum(D(draft.quantity).times(draft.price), 6) : '',
+  );
   const unitFromTotal = totalInput !== '' && Number(f.quantity) > 0 ? toNum(D(Number(totalInput)).div(Number(f.quantity))) : null;
   const unitPrice: number | string = priceMode === 'unit' ? f.price : (unitFromTotal ?? '');
   useEffect(() => {
@@ -110,7 +113,7 @@ export function TradeModal({ draft, onClose }: { draft: TradeDraft; onClose: () 
           <NumberInput label="Cantidad de acciones" required min={0} decimalScale={6} thousandSeparator="." decimalSeparator="," value={f.quantity} onChange={(v) => setF({ ...f, quantity: v })} description={f.side === 'SELL' ? `Disponible a esa fecha: ${fmtQty(held)}` : undefined} />
           <Stack gap={4}>
             <NumberInput
-              label={priceMode === 'unit' ? (f.side === 'BUY' ? 'Precio por acción' : 'Precio de venta por acción') : f.side === 'BUY' ? 'Importe total pagado (sin comisiones)' : 'Importe total cobrado (sin comisiones)'}
+              label={priceMode === 'unit' ? (f.side === 'BUY' ? 'Precio de UNA acción' : 'Precio de venta de UNA acción') : f.side === 'BUY' ? 'Total pagado por todas las acciones (sin comisiones)' : 'Total cobrado por todas las acciones (sin comisiones)'}
               required
               min={0}
               decimalScale={6}
@@ -131,10 +134,15 @@ export function TradeModal({ draft, onClose }: { draft: TradeDraft; onClose: () 
             <SegmentedControl
               size="xs"
               value={priceMode}
-              onChange={(v) => setPriceMode(v as 'unit' | 'total')}
+              onChange={(v) => {
+                // Conserva el valor al cambiar de modo.
+                if (v === 'unit' && unitFromTotal !== null) setF((x) => ({ ...x, price: unitFromTotal }));
+                if (v === 'total' && f.price !== '' && f.quantity !== '') setTotalInput(toNum(D(Number(f.quantity)).times(Number(f.price)), 6));
+                setPriceMode(v as 'unit' | 'total');
+              }}
               data={[
-                { value: 'unit', label: 'Precio por acción' },
                 { value: 'total', label: 'Importe total' },
+                { value: 'unit', label: 'Precio por acción' },
               ]}
             />
           </Stack>
@@ -367,7 +375,8 @@ export function PositionsTable({
         { key: 'name', header: 'Empresa', render: (p) => <Text size="sm" maw={180} truncate>{p.name}</Text>, sort: (p) => p.name },
         { key: 'acc', header: 'Cuenta', render: (p) => <Text size="sm" c="dimmed">{p.brokerName} · {p.accountName}</Text>, sort: (p) => `${p.brokerName}${p.accountName}` },
         { key: 'qty', header: 'Cantidad', align: 'right', render: (p) => fmtQty(p.quantity), sort: (p) => p.quantity },
-        { key: 'avg', header: 'Precio medio', align: 'right', render: (p) => fmtPrice(p.avgCost, p.currency), sort: (p) => p.avgCost },
+        { key: 'avg', header: 'Precio medio (por acción)', align: 'right', render: (p) => fmtPrice(p.avgCost, p.currency), sort: (p) => p.avgCost },
+        { key: 'cost', header: 'Costo total', align: 'right', render: (p) => fmtMoney(p.costBasis, p.currency), sort: (p) => p.costBasisReporting },
         {
           key: 'price',
           header: 'Cotización',
@@ -410,7 +419,7 @@ export function PositionsTable({
       footer={
         compact ? undefined : (
           <tr>
-            <td colSpan={11}>
+            <td colSpan={12}>
               <Text size="xs" c="dimmed" p={4}>
                 Importes en la moneda de cada posición; ordenamiento y peso calculados en {rc}.
               </Text>
