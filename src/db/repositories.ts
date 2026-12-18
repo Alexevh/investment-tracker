@@ -279,6 +279,11 @@ export type DividendInput = Omit<Dividend, 'id' | 'createdAt' | 'grossAmount' | 
   netAmount?: number;
 };
 
+/** Retención como porcentaje del bruto (acciones × dividendo por acción), redondeada a centavos. */
+export function withholdingFromPct(shares: number, amountPerShare: number, pct: number): number {
+  return toNum(D(shares).times(amountPerShare).times(pct).div(100).toDecimalPlaces(2, 4 /* ROUND_HALF_UP */));
+}
+
 export function computeDividendAmounts(d: Pick<DividendInput, 'shares' | 'amountPerShare' | 'withholdingTax' | 'netAmount'>) {
   const gross = toNum(D(d.shares).times(d.amountPerShare));
   const net = d.netAmount !== undefined && Number.isFinite(d.netAmount) ? d.netAmount : toNum(D(gross).minus(d.withholdingTax || 0));

@@ -5,7 +5,8 @@ import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import { useData } from '../app/DataContext';
 import { useAccountFilter } from '../hooks/useAppData';
-import { closedSnapshotFor, computeDividendAmounts, deleteDividend, findDuplicateDividend, saveDividend, sharesAvailable } from '../db/repositories';
+import { closedSnapshotFor, computeDividendAmounts, deleteDividend, findDuplicateDividend, saveDividend, sharesAvailable, withholdingFromPct } from '../db/repositories';
+import { useUiStore } from '../store/uiStore';
 import { filterIncome, incomeItems, totalsByCurrency, totalsInReporting } from '../domain/income';
 import { currentPeriod, periodEnd, periodRange, periodShortLabel, periodStart, prevPeriod, todayISO } from '../domain/dates';
 import type { Dividend } from '../domain/types';
@@ -35,6 +36,17 @@ function DividendModal({ draft, onClose }: { draft: Partial<Dividend>; onClose: 
   const set = (p: Partial<typeof f>) => setF((s) => ({ ...s, ...p }));
   const [dup, setDup] = useState<Dividend | undefined>();
   const [closedWarn, setClosedWarn] = useState(false);
+  const whPref = useUiStore((s) => s.withholding) ?? { mode: 'amount' as const, pct: 30 };
+  const setWhPref = useUiStore((s) => s.setWithholding);
+  const [whMode, setWhMode] = useState<'amount' | 'pct'>(whPref.mode);
+  const [whPct, setWhPct] = useState<number | string>(() => {
+    // Al editar en modo %, se muestra el porcentaje equivalente a la retención guardada.
+    if (draft.id && draft.grossAmount && draft.withholdingTax !== undefined) return Math.round((draft.withholdingTax / draft.grossAmount) * 100 * 10000) / 10000;
+    return whPref.pct;
+  });
+  const hasGross = f.shares !== '' && f.amountPerShare !== '' && Number(f.shares) > 0 && Number(f.amountPerShare) > 0;
+  // Retención efectiva: el importe escrito o el % aplicado sobre el bruto.
+  const withholding = whMode === 'pct' ? (hasGross && whPct !== '' ? withholdingFromPct(Number(f.shares), Number(f.amountPerShare), Number(whPct)) : 0) : Number(f.withholdingTax || 0);
 
   // Sugiere la cantidad de acciones en cartera a la fecha ex-dividendo (o de pago).
   useEffect(() => {
@@ -49,11 +61,12 @@ function DividendModal({ draft, onClose }: { draft: Partial<Dividend>; onClose: 
 
   const amounts =
     f.shares !== '' && f.amountPerShare !== ''
-      ? computeDividendAmounts({ shares: Number(f.shares), amountPerShare: Number(f.amountPerShare), withholdingTax: Number(f.withholdingTax || 0), netAmount: f.netOverride === '' ? undefined : Number(f.netOverride) })
+      ? computeDividendAmounts({ shares: Number(f.shares), amountPerShare: Number(f.amountPerShare), withholdingTax: withholding, netAmount: f.netOverride === '' ? undefined : Number(f.netOverride) })
       : null;
 
   const submit = async () => {
     try {
+      if (whMode === 'pct' && (whPct === '' || Number(whPct) < 0 || Number(whPct) > 100)) throw new Error('El porcentaje de retención debe estar entre 0 y 100');
       await saveDividend({
         id: draft.id,
         createdAt: draft.createdAt,
@@ -63,12 +76,13 @@ function DividendModal({ draft, onClose }: { draft: Partial<Dividend>; onClose: 
         exDate: f.exDate || undefined,
         shares: Number(f.shares),
         amountPerShare: Number(f.amountPerShare),
-        withholdingTax: Number(f.withholdingTax || 0),
+        withholdingTax: withholding,
         netAmount: f.netOverride === '' ? undefined : Number(f.netOverride),
         currency: f.currency,
         notes: f.notes || undefined,
         affectsCash: f.affectsCash,
       });
+      setWhPref({ mode: whMode, pct: whMode === 'pct' ? Number(whPct) : whPref.pct });
       notifyOk(f.affectsCash ? 'Dividendo registrado y sumado al efectivo de la cuenta' : 'Dividendo registrado (no suma al efectivo)');
       onClose();
     } catch (e) {
@@ -86,7 +100,44 @@ function DividendModal({ draft, onClose }: { draft: Partial<Dividend>; onClose: 
           <DateInput label="Fecha ex-dividendo" clearable valueFormat="DD/MM/YYYY" value={toDate(f.exDate)} onChange={(d) => set({ exDate: fromDate(d) })} />
           <NumberInput label="Acciones que generan el dividendo" required min={0} decimalScale={6} decimalSeparator="," thousandSeparator="." value={f.shares} onChange={(v) => set({ shares: v })} />
           <NumberInput label="Dividendo por acción" required min={0} decimalScale={6} decimalSeparator="," value={f.amountPerShare} onChange={(v) => set({ amountPerShare: v })} />
-          <NumberInput label="Retención de impuestos" min={0} decimalScale={4} decimalSeparator="," value={f.withholdingTax} onChange={(v) => set({ withholdingTax: v })} />
+          <Stack gap={4}>
+            <Group justify="space-between" gap="xs" wrap="nowrap">
+              <Text size="sm" fw={500}>
+                Retención de impuestos
+              </Text>
+              <SegmentedControl
+                size="xs"
+                value={whMode}
+                onChange={(v) => {
+                  const mode = v as 'amount' | 'pct';
+                  // Al cambiar de modo se conserva la retención equivalente.
+                  if (mode === 'amount') set({ withholdingTax: withholding });
+                  else if (hasGross && Number(f.withholdingTax) > 0) setWhPct(Math.round((Number(f.withholdingTax) / (Number(f.shares) * Number(f.amountPerShare))) * 100 * 10000) / 10000);
+                  setWhMode(mode);
+                }}
+                data={[
+                  { value: 'amount', label: 'Importe' },
+                  { value: 'pct', label: '%' },
+                ]}
+                aria-label="Tipo de retención"
+              />
+            </Group>
+            {whMode === 'amount' ? (
+              <NumberInput min={0} decimalScale={4} decimalSeparator="," thousandSeparator="." value={f.withholdingTax} onChange={(v) => set({ withholdingTax: v })} aria-label="Retención (importe)" />
+            ) : (
+              <NumberInput
+                min={0}
+                max={100}
+                decimalScale={4}
+                decimalSeparator=","
+                suffix=" %"
+                value={whPct}
+                onChange={setWhPct}
+                aria-label="Retención (%)"
+                description={hasGross ? `= ${fmtMoney(withholding, f.currency || 'USD')} sobre ${fmtMoney(Number(f.shares) * Number(f.amountPerShare), f.currency || 'USD')} bruto` : 'Completá acciones y dividendo por acción para calcular el importe'}
+              />
+            )}
+          </Stack>
           <CurrencyInput required value={f.currency} onChange={(v) => set({ currency: v })} />
           <NumberInput
             label="Importe neto recibido"

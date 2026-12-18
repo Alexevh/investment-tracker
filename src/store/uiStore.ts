@@ -10,6 +10,9 @@ interface UiState {
   /** Cuentas colapsadas en los listados de posiciones por cuenta. */
   collapsedAccounts: ID[];
   toggleAccount: (id: ID) => void;
+  /** Último modo usado para la retención de dividendos (importe o % del bruto). */
+  withholding: { mode: 'amount' | 'pct'; pct: number };
+  setWithholding: (w: { mode: 'amount' | 'pct'; pct: number }) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -19,6 +22,8 @@ export const useUiStore = create<UiState>()(
       accountId: null,
       setFilter: (f) => set((s) => ({ ...s, ...f })),
       collapsedAccounts: [],
+      withholding: { mode: 'amount', pct: 30 },
+      setWithholding: (withholding) => set({ withholding }),
       toggleAccount: (id) =>
         set((s) => {
           const cur = s.collapsedAccounts ?? [];

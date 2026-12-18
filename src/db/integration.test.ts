@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from './db';
-import { deleteTrade, loadLedger, saveAccount, saveBroker, saveCashMovement, saveDividend, saveOption, saveTrade, saveFundamentalOverrides, setCashBalance, swapAccountOrder, ValidationError, type OptionInput } from './repositories';
+import { deleteTrade, loadLedger, saveAccount, saveBroker, saveCashMovement, saveDividend, saveOption, saveTrade, saveFundamentalOverrides, withholdingFromPct, setCashBalance, swapAccountOrder, ValidationError, type OptionInput } from './repositories';
 import { cashBalances, computePositions } from '../domain/ledger';
 import { compareAccounts } from '../domain/valuation';
 import { exportBackup, parseBackup, restoreBackup } from '../services/backup/backupService';
@@ -175,5 +175,18 @@ describe('orden de cuentas', () => {
     const parsed = parseBackup(JSON.stringify(await exportBackup({ includeApiKeys: false })));
     expect(parsed.ok).toBe(true);
     expect(parsed.backup!.data.accounts.find((a) => a.id === z.id)?.sortOrder).toBe(0);
+  });
+});
+
+describe('retención de dividendos', () => {
+  it('calcula el importe a partir de un % del bruto, redondeado a centavos', async () => {
+    expect(withholdingFromPct(100, 0.5, 30)).toBe(15);
+    expect(withholdingFromPct(37, 0.515, 15)).toBe(2.86); // 19,055 × 15 % = 2,85825
+    expect(withholdingFromPct(1, 0.25, 50)).toBe(0.13); // 0,125 → hacia arriba
+    const { a } = await setup();
+    await trade(a.id);
+    const d = await saveDividend({ accountId: a.id, ticker: 'KO', payDate: '2026-04-01', shares: 100, amountPerShare: 0.51, withholdingTax: withholdingFromPct(100, 0.51, 30), currency: 'USD' });
+    expect(d.withholdingTax).toBe(15.3);
+    expect(d.netAmount).toBe(35.7);
   });
 });
