@@ -88,7 +88,8 @@ Stack: React 19, TypeScript, Vite, Mantine 8, Recharts 3, Zustand, Dexie 4, Zod 
 
 ### Decisiones de consistencia financiera
 
-- **El ledger es la fuente de verdad.** Posiciones y efectivo no se almacenan: se derivan de las compras/ventas, movimientos de efectivo, dividendos y opciones. Cada registro impacta una sola vez, así que no puede haber doble conteo.
+- **El ledger es la fuente de verdad.** Posiciones y efectivo no se almacenan: se derivan de las compras/ventas, movimientos de efectivo, opciones y los dividendos marcados para sumar a la caja. Cada registro impacta una sola vez, así que no puede haber doble conteo.
+- **Dividendos y efectivo:** cada dividendo indica si se suma a la caja o se ignora. Por defecto se ignora, porque muchos se reinvierten automáticamente; un dividendo reinvertido se registra además como una compra que no afecta el efectivo. Siempre cuenta como ingreso. Las primas de opciones sí se acreditan siempre en el efectivo.
   - Una venta siempre queda registrada.
   - El sistema rechaza cualquier alta, edición o borrado que deje una posición en negativo en algún momento, incluso retroactivamente.
   - Una posición no admite operaciones en monedas distintas.

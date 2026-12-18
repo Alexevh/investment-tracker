@@ -102,8 +102,10 @@ export interface Dividend {
   /** shares × amountPerShare */
   grossAmount: number;
   withholdingTax: number;
-  /** Importe efectivamente recibido (bruto − retención). Es el que impacta el efectivo y el cash flow. */
+  /** Importe efectivamente recibido (bruto − retención). Cuenta como ingreso en el cash flow. */
   netAmount: number;
+  /** Si es true, el neto se suma al efectivo de la cuenta. Por defecto no (muchos se reinvierten automáticamente). */
+  affectsCash?: boolean;
   currency: Currency;
   notes?: string;
   createdAt: ISODateTime;

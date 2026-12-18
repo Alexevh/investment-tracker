@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActionIcon, Button, Grid, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import { ActionIcon, Badge, Button, Grid, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import dayjs from 'dayjs';
@@ -30,6 +30,7 @@ function DividendModal({ draft, onClose }: { draft: Partial<Dividend>; onClose: 
     netOverride: (draft.id && draft.netAmount !== undefined ? draft.netAmount : '') as number | string,
     currency: draft.currency ?? 'USD',
     notes: draft.notes ?? '',
+    affectsCash: draft.affectsCash ?? false,
   });
   const set = (p: Partial<typeof f>) => setF((s) => ({ ...s, ...p }));
   const [dup, setDup] = useState<Dividend | undefined>();
@@ -66,8 +67,9 @@ function DividendModal({ draft, onClose }: { draft: Partial<Dividend>; onClose: 
         netAmount: f.netOverride === '' ? undefined : Number(f.netOverride),
         currency: f.currency,
         notes: f.notes || undefined,
+        affectsCash: f.affectsCash,
       });
-      notifyOk('Dividendo registrado');
+      notifyOk(f.affectsCash ? 'Dividendo registrado y sumado al efectivo de la cuenta' : 'Dividendo registrado (no suma al efectivo)');
       onClose();
     } catch (e) {
       notifyError(e);
@@ -97,6 +99,23 @@ function DividendModal({ draft, onClose }: { draft: Partial<Dividend>; onClose: 
             onChange={(v) => set({ netOverride: v })}
           />
         </SimpleGrid>
+        <Stack gap={4}>
+          <Text size="sm" fw={500}>Efectivo de la cuenta</Text>
+          <SegmentedControl
+            value={f.affectsCash ? 'cash' : 'ignore'}
+            onChange={(v) => set({ affectsCash: v === 'cash' })}
+            data={[
+              { value: 'ignore', label: 'Ignorar (reinvertido)' },
+              { value: 'cash', label: 'Sumar a la caja' },
+            ]}
+            aria-label="Efectivo de la cuenta"
+          />
+          <Text size="xs" c="dimmed">
+            {f.affectsCash
+              ? 'El importe neto se suma al cash disponible de la cuenta.'
+              : 'Cuenta como ingreso, pero no modifica el cash. Si se reinvirtió en acciones, registrá la compra marcada para no afectar el efectivo.'}
+          </Text>
+        </Stack>
         <Textarea label="Observaciones" value={f.notes} onChange={(e) => set({ notes: e.currentTarget.value })} />
         {dup && <Warn title="Posible duplicado">Ya existe un dividendo de {dup.ticker} en esta cuenta con fecha de pago {fmtDate(dup.payDate)} ({fmtMoney(dup.netAmount, dup.currency)}). Verificá antes de guardar para no contarlo dos veces.</Warn>}
         {closedWarn && <Warn>La fecha de pago pertenece a un mes con snapshot cerrado: ese snapshot no se modificará automáticamente.</Warn>}
@@ -153,7 +172,7 @@ export function DividendsPage() {
     <>
       <PageHeader
         title="Dividendos"
-        description="Cada dividendo se acredita en el efectivo de su cuenta por el importe neto recibido."
+        description="Los dividendos siempre cuentan como ingreso. Al registrarlos elegís si el neto se suma a la caja de la cuenta o se ignora (por ejemplo, si se reinvirtió automáticamente)."
         actions={
           <>
             <TextInput placeholder="Filtrar ticker" value={ticker} onChange={(e) => setTicker(e.currentTarget.value)} w={140} />
@@ -230,6 +249,17 @@ export function DividendsPage() {
             { key: 'g', header: 'Bruto', align: 'right', render: (d) => fmtMoney(d.grossAmount, d.currency) },
             { key: 'w', header: 'Retención', align: 'right', render: (d) => fmtMoney(d.withholdingTax, d.currency) },
             { key: 'net', header: 'Neto recibido', align: 'right', render: (d) => <b>{fmtMoney(d.netAmount, d.currency)}</b>, sort: (d) => d.netAmount },
+            {
+              key: 'cash',
+              header: 'Caja',
+              render: (d) =>
+                d.affectsCash ? (
+                  <Badge size="xs" variant="light" color="teal">sumado</Badge>
+                ) : (
+                  <Badge size="xs" variant="outline" color="gray">ignorado</Badge>
+                ),
+              sort: (d) => (d.affectsCash ? 1 : 0),
+            },
             { key: 'notes', header: 'Obs.', render: (d) => <Text size="xs" c="dimmed" maw={160} truncate>{d.notes}</Text> },
             {
               key: 'act',

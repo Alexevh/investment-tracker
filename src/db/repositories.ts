@@ -303,6 +303,7 @@ export async function saveDividend(input: DividendInput): Promise<Dividend> {
     ticker: normTicker(input.ticker),
     currency: normCur(input.currency),
     withholdingTax: input.withholdingTax || 0,
+    affectsCash: !!input.affectsCash,
     exDate: input.exDate || undefined,
     createdAt: prev?.createdAt ?? input.createdAt ?? nowISO(),
   };

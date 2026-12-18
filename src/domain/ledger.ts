@@ -132,7 +132,7 @@ export interface CashEvent {
   description: string;
 }
 
-/** Todos los movimientos de efectivo implícitos en el ledger. Cada registro aporta una sola vez. */
+/** Todos los movimientos de efectivo implícitos en el ledger (operaciones, movimientos, opciones y los dividendos marcados para sumar al efectivo). Cada registro aporta una sola vez. */
 export function cashEvents(ledger: Ledger): CashEvent[] {
   const out: CashEvent[] = [];
   for (const t of ledger.trades) {
@@ -154,7 +154,10 @@ export function cashEvents(ledger: Ledger): CashEvent[] {
     const amount = m.type === 'ADJUSTMENT' ? m.amount : sign * Math.abs(m.amount);
     out.push({ accountId: m.accountId, date: m.date, currency: m.currency, amount, kind: m.type, refId: m.id, description: m.notes ?? m.type });
   }
+  // Los dividendos solo mueven el efectivo si el usuario lo indicó (affectsCash): muchos se
+  // reinvierten automáticamente en acciones. Siempre cuentan como ingreso (ver income.ts).
   for (const d of ledger.dividends) {
+    if (!d.affectsCash) continue;
     out.push({
       accountId: d.accountId,
       date: d.payDate,

@@ -93,15 +93,17 @@ describe('posiciones (costo promedio ponderado)', () => {
 });
 
 describe('efectivo derivado del ledger', () => {
-  it('suma depósitos, compras, dividendos y primas sin doble conteo', () => {
+  it('suma depósitos, compras y primas sin doble conteo; los dividendos no mueven el efectivo', () => {
     const l: Ledger = {
       trades: [trade({ quantity: 10, price: 60, fees: 1 }), trade({ ticker: 'O', affectsCash: false })],
       cashMovements: [{ id: 'c', accountId: 'A1', date: '2026-01-01', type: 'DEPOSIT', amount: 10000, currency: 'USD', createdAt: ts }],
       dividends: [dividend({})],
       options: [option({})],
     };
-    // 10000 − 601 + 3.57 + 250 − 1.3
-    expect(cashBalances(l).get('A1')!.get('USD')).toBe(9651.27);
+    // 10000 − 601 + 250 − 1.3 (el dividendo de 3,57 no está marcado para sumar al efectivo)
+    expect(cashBalances(l).get('A1')!.get('USD')).toBe(9647.7);
+    // marcado para sumar al efectivo
+    expect(cashBalances({ ...l, dividends: [dividend({ affectsCash: true })] }).get('A1')!.get('USD')).toBe(9651.27);
     expect(cashBalances(l, '2026-01-31').get('A1')!.get('USD')).toBe(9399);
   });
 

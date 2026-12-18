@@ -57,6 +57,7 @@ export const dividendSchema = z.object({
   grossAmount: nonNeg,
   withholdingTax: nonNeg,
   netAmount: pos,
+  affectsCash: opt(z.boolean()),
   currency: cur,
   notes: opt(z.string()),
   createdAt: datetime,
