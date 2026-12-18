@@ -15,6 +15,8 @@ npm test           # tests de dominio e integración (Vitest + fake-indexeddb)
 npm run typecheck
 ```
 
+Publicada en **https://alexevh.github.io/investment-tracker/** mediante GitHub Actions (`.github/workflows/deploy.yml`: tests + build en cada push a `main`).
+
 `dist/` puede publicarse en cualquier hosting estático (GitHub Pages, Netlify, una carpeta local, etc.). Usa rutas con hash (`#/...`) y `base: './'`, así que no necesita reglas de reescritura y funciona en una subruta.
 
 ### Primeros pasos
