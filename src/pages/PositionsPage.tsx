@@ -21,6 +21,7 @@ import { DateInput } from "@mantine/dates";
 import {
   IconArrowDown,
   IconArrowUp,
+  IconChartHistogram,
   IconDots,
   IconEdit,
   IconPlus,
@@ -64,6 +65,7 @@ import {
   notifyOk,
 } from "../ui/components";
 import { DataTable } from "../ui/DataTable";
+import { AnalysisModal } from "./IntrinsicAnalysis";
 import { refreshQuotes } from "../services/quotes/quoteService";
 import {
   fmtDate,
@@ -749,6 +751,7 @@ export function PositionsTable({
 }) {
   const data = useData();
   const [editing, setEditing] = useState<ValuedPosition | null>(null);
+  const [analysis, setAnalysis] = useState<ValuedPosition | null>(null);
   const [localDraft, setLocalDraft] = useState<TradeDraft | null>(null);
   const openTrade = onTrade ?? setLocalDraft;
   const editPosition = (p: ValuedPosition) => {
@@ -873,6 +876,11 @@ export function PositionsTable({
             header: "",
             render: (p: ValuedPosition) => (
               <Group gap={2} wrap="nowrap" justify="flex-end">
+                <Tooltip label="Análisis de valor (Graham, Lynch, DCF, Pabrai / REIT)">
+                  <ActionIcon size="sm" variant="subtle" color="gray" onClick={() => setAnalysis(p)} aria-label={`Análisis de ${p.ticker}`}>
+                    <IconChartHistogram size={14} />
+                  </ActionIcon>
+                </Tooltip>
                 <Tooltip label="Editar posición (sus operaciones)">
                   <ActionIcon
                     size="sm"
@@ -962,6 +970,7 @@ export function PositionsTable({
       {localDraft && (
         <TradeModal draft={localDraft} onClose={() => setLocalDraft(null)} />
       )}
+      {analysis && <AnalysisModal ticker={analysis.ticker} name={analysis.name} item={data.watchlist.find((w) => w.ticker === analysis.ticker)} onClose={() => setAnalysis(null)} />}
     </>
   );
 }

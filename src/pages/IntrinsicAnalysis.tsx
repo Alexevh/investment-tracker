@@ -82,7 +82,7 @@ export function VerdictBadge({ an, currency, onClick }: { an: IntrinsicAnalysis 
 const toInput = (v: number | undefined): number | string => (v === undefined ? '' : v);
 const fromInput = (v: number | string): number | undefined => (v === '' || v === null || !Number.isFinite(Number(v)) ? undefined : Number(v));
 
-export function AnalysisModal({ ticker, item, onClose }: { ticker: string; item?: WatchItem; onClose: () => void }) {
+export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string; item?: WatchItem; name?: string; onClose: () => void }) {
   const data = useData();
   const f = data.fundamentals.get(ticker);
   const quote = data.quotes.get(ticker);
@@ -141,7 +141,7 @@ export function AnalysisModal({ ticker, item, onClose }: { ticker: string; item?
   };
 
   return (
-    <Modal opened onClose={onClose} size="xl" title={<Text fw={600}>Análisis de valor · {ticker}{item?.name && item.name !== ticker ? ` — ${item.name}` : ''}</Text>}>
+    <Modal opened onClose={onClose} size="xl" title={<Text fw={600}>Análisis de valor · {ticker}{(item?.name ?? name) && (item?.name ?? name) !== ticker ? ` — ${item?.name ?? name}` : ''}</Text>}>
       <Stack gap="md">
         <SimpleGrid cols={{ base: 2, sm: 4 }}>
           <KpiCard label="Precio actual" value={fmtPrice(quote?.price, currency)} sub={quote ? `Actualizado ${fmtDateTime(quote.fetchedAt)}` : 'Sin cotización'} />
