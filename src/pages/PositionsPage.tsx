@@ -13,7 +13,7 @@ import type { ID, Instrument, Trade, TradeSide } from '../domain/types';
 import type { ValuedPosition } from '../domain/valuation';
 import { AccountSelect, CurrencyInput, PageHeader, Pnl, QuoteAge, ReportingTotal, TickerInput, Warn, confirmDelete, notifyError, notifyOk } from '../ui/components';
 import { DataTable } from '../ui/DataTable';
-import { fmtDate, fmtMoney, fmtPct, fmtPrice, fmtQty } from '../ui/format';
+import { fmtDate, fmtMoney, fmtNum, fmtPct, fmtPrice, fmtQty } from '../ui/format';
 
 const toDate = (s: string) => (s ? dayjs(s).toDate() : null);
 const fromDate = (d: Date | string | null) => (d ? dayjs(d).format('YYYY-MM-DD') : '');
@@ -50,12 +50,16 @@ export function TradeModal({ draft, onClose }: { draft: TradeDraft; onClose: () 
     notes: draft.notes ?? '',
   });
   const [closedWarn, setClosedWarn] = useState(false);
+  const [priceMode, setPriceMode] = useState<'unit' | 'total'>('unit');
+  const [totalInput, setTotalInput] = useState<number | string>('');
+  const unitFromTotal = totalInput !== '' && Number(f.quantity) > 0 ? toNum(D(Number(totalInput)).div(Number(f.quantity))) : null;
+  const unitPrice: number | string = priceMode === 'unit' ? f.price : (unitFromTotal ?? '');
   useEffect(() => {
     void closedSnapshotFor(f.date).then((s) => setClosedWarn(!!s));
   }, [f.date]);
 
   const held = useMemo(() => heldQuantity(data.ledger.trades, f.accountId, f.ticker.trim().toUpperCase(), f.date, draft.id), [data.ledger.trades, f.accountId, f.ticker, f.date, draft.id]);
-  const total = f.quantity !== '' && f.price !== '' ? toNum(D(Number(f.quantity)).times(Number(f.price)).plus(f.side === 'BUY' ? Number(f.fees || 0) : -Number(f.fees || 0))) : null;
+  const total = f.quantity !== '' && unitPrice !== '' ? toNum(D(Number(f.quantity)).times(Number(unitPrice)).plus(f.side === 'BUY' ? Number(f.fees || 0) : -Number(f.fees || 0))) : null;
 
   const submit = async () => {
     try {
@@ -69,7 +73,7 @@ export function TradeModal({ draft, onClose }: { draft: TradeDraft; onClose: () 
         ticker: f.ticker,
         side: f.side,
         quantity: Number(f.quantity),
-        price: Number(f.price),
+        price: Number(unitPrice),
         fees: Number(f.fees || 0),
         currency: f.currency,
         date: f.date,
@@ -101,7 +105,36 @@ export function TradeModal({ draft, onClose }: { draft: TradeDraft; onClose: () 
         </Group>
         <Group grow align="flex-start">
           <NumberInput label="Cantidad de acciones" required min={0} decimalScale={6} thousandSeparator="." decimalSeparator="," value={f.quantity} onChange={(v) => setF({ ...f, quantity: v })} description={f.side === 'SELL' ? `Disponible a esa fecha: ${fmtQty(held)}` : undefined} />
-          <NumberInput label={f.side === 'BUY' ? 'Precio de compra' : 'Precio de venta'} required min={0} decimalScale={6} thousandSeparator="." decimalSeparator="," value={f.price} onChange={(v) => setF({ ...f, price: v })} description={f.side === 'BUY' ? 'Para una posición existente: el precio medio' : undefined} />
+          <Stack gap={4}>
+            <NumberInput
+              label={priceMode === 'unit' ? (f.side === 'BUY' ? 'Precio por acción' : 'Precio de venta por acción') : f.side === 'BUY' ? 'Importe total pagado (sin comisiones)' : 'Importe total cobrado (sin comisiones)'}
+              required
+              min={0}
+              decimalScale={6}
+              thousandSeparator="."
+              decimalSeparator=","
+              value={priceMode === 'unit' ? f.price : totalInput}
+              onChange={(v) => (priceMode === 'unit' ? setF({ ...f, price: v }) : setTotalInput(v))}
+              description={
+                priceMode === 'unit'
+                  ? f.side === 'BUY'
+                    ? 'Precio de UNA acción. Para una posición existente: su precio medio por acción.'
+                    : undefined
+                  : unitFromTotal !== null
+                    ? `Precio por acción resultante: ${fmtNum(unitFromTotal, 2, 6)}`
+                    : 'Ingresá también la cantidad'
+              }
+            />
+            <SegmentedControl
+              size="xs"
+              value={priceMode}
+              onChange={(v) => setPriceMode(v as 'unit' | 'total')}
+              data={[
+                { value: 'unit', label: 'Precio por acción' },
+                { value: 'total', label: 'Importe total' },
+              ]}
+            />
+          </Stack>
         </Group>
         <Group grow align="flex-start">
           <NumberInput label="Comisiones" min={0} decimalScale={4} thousandSeparator="." decimalSeparator="," value={f.fees} onChange={(v) => setF({ ...f, fees: v })} />
@@ -118,7 +151,12 @@ export function TradeModal({ draft, onClose }: { draft: TradeDraft; onClose: () 
         {closedWarn && <Warn>La fecha pertenece a un mes con snapshot cerrado. El snapshot histórico no se modificará automáticamente (podés corregirlo desde Histórico).</Warn>}
         <Group justify="space-between">
           <Text size="sm" c="dimmed">
-            {total !== null && `Importe ${f.side === 'BUY' ? 'total' : 'neto'}: ${fmtMoney(total, f.currency || 'USD')}`}
+            {total !== null && unitPrice !== '' && (
+              <>
+                {fmtQty(Number(f.quantity))} acciones × {fmtNum(Number(unitPrice), 2, 6)} = <b>{fmtMoney(total, f.currency || 'USD')}</b> {f.side === 'BUY' ? 'de costo total' : 'netos'}
+                {Number(f.fees || 0) ? ' (con comisiones)' : ''}
+              </>
+            )}
           </Text>
           <Button onClick={submit}>Guardar</Button>
         </Group>
