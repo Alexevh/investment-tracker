@@ -196,13 +196,21 @@ export interface ProviderConfig {
 export interface AppSettings {
   reportingCurrency: Currency;
   providers: ProviderConfig[];
-  /** Minutos entre refrescos automáticos (0 = desactivado). */
+  /**
+   * Intervalo de consulta online (minutos). Una cotización obtenida hace menos de este plazo
+   * no se vuelve a pedir automáticamente; solo se consulta antes al agregar una posición
+   * o con el botón de actualización manual.
+   */
   autoRefreshMinutes: number;
-  /** No volver a consultar una cotización obtenida hace menos de N minutos. */
+  /** @deprecated reemplazado por autoRefreshMinutes; se conserva por compatibilidad de backups. */
   cacheTtlMinutes: number;
   /** Una cotización obtenida hace más de N minutos se marca como desactualizada. */
   staleAfterMinutes: number;
+  /** Revisión de la política de configuración (para migrar valores por defecto viejos). */
+  settingsRev?: number;
 }
+
+export const SETTINGS_REV = 2;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   reportingCurrency: 'USD',
@@ -212,9 +220,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     { id: 'alphavantage', enabled: false, apiKey: '' },
     { id: 'fmp', enabled: false, apiKey: '' },
   ],
-  autoRefreshMinutes: 15,
-  cacheTtlMinutes: 5,
-  staleAfterMinutes: 60,
+  autoRefreshMinutes: 120,
+  cacheTtlMinutes: 120,
+  staleAfterMinutes: 180,
+  settingsRev: SETTINGS_REV,
 };
 
 // ───────────────────────────── Snapshots ─────────────────────────────

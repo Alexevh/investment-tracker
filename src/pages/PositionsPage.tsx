@@ -13,6 +13,7 @@ import type { ID, Instrument, Trade, TradeSide } from '../domain/types';
 import type { ValuedPosition } from '../domain/valuation';
 import { AccountSelect, CurrencyInput, PageHeader, Pnl, QuoteAge, ReportingTotal, TickerInput, Warn, confirmDelete, notifyError, notifyOk } from '../ui/components';
 import { DataTable } from '../ui/DataTable';
+import { refreshQuotes } from '../services/quotes/quoteService';
 import { fmtDate, fmtMoney, fmtNum, fmtPct, fmtPrice, fmtQty } from '../ui/format';
 
 const toDate = (s: string) => (s ? dayjs(s).toDate() : null);
@@ -81,6 +82,8 @@ export function TradeModal({ draft, onClose }: { draft: TradeDraft; onClose: () 
         notes: f.notes || undefined,
       });
       notifyOk(f.side === 'BUY' ? 'Compra registrada' : 'Venta registrada');
+      // Alta de posición: consultar la cotización online de inmediato (fuera del intervalo de 2 h).
+      if (f.side === 'BUY') void refreshQuotes([f.ticker.trim().toUpperCase()], { force: true });
       onClose();
     } catch (e) {
       notifyError(e);

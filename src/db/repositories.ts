@@ -5,6 +5,7 @@ import { nowISO, periodOf } from '../domain/dates';
 import { optionShares } from '../domain/options';
 import {
   DEFAULT_SETTINGS,
+  SETTINGS_REV,
   type Account,
   type AppSettings,
   type Broker,
@@ -50,6 +51,13 @@ export function mergeSettings(v: Partial<AppSettings> | undefined): AppSettings 
   const saved = v?.providers ?? [];
   const ids = new Set(saved.map((p) => p.id));
   base.providers = [...saved, ...DEFAULT_SETTINGS.providers.filter((p) => !ids.has(p.id))];
+  // Rev 2: las cotizaciones online se consultan como máximo cada 2 horas (antes 15 min).
+  if (v && (v.settingsRev ?? 1) < 2) {
+    base.autoRefreshMinutes = Math.max(base.autoRefreshMinutes || 0, 120);
+    base.cacheTtlMinutes = base.autoRefreshMinutes;
+    base.staleAfterMinutes = Math.max(base.staleAfterMinutes, 180);
+  }
+  base.settingsRev = SETTINGS_REV;
   return base;
 }
 

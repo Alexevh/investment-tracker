@@ -72,15 +72,17 @@ export interface RefreshResult {
   noProvider: boolean;
 }
 
-let running: Promise<RefreshResult> | null = null;
+let queue: Promise<unknown> = Promise.resolve();
 
-/** Actualiza cotizaciones. Si ya hay una actualización en curso devuelve la misma promesa. */
+/**
+ * Actualiza cotizaciones. Las llamadas se encolan (nunca corren en paralelo) y cada una
+ * consulta solo los tickers sin cotización o con una más vieja que el intervalo configurado,
+ * salvo `force` (alta de posición o botón manual).
+ */
 export function refreshQuotes(tickers: string[], opts: { force?: boolean; signal?: AbortSignal } = {}): Promise<RefreshResult> {
-  if (running) return running;
-  running = doRefresh([...new Set(tickers)].sort(), opts).finally(() => {
-    running = null;
-  });
-  return running;
+  const job = queue.catch(() => undefined).then(() => doRefresh([...new Set(tickers)].sort(), opts));
+  queue = job;
+  return job;
 }
 
 async function doRefresh(tickers: string[], { force, signal }: { force?: boolean; signal?: AbortSignal }): Promise<RefreshResult> {
@@ -94,13 +96,17 @@ async function doRefresh(tickers: string[], { force, signal }: { force?: boolean
   }
 
   const [cached, instruments] = await Promise.all([db.quotes.bulkGet(tickers), db.instruments.bulkGet(tickers)]);
-  const ttl = settings.cacheTtlMinutes * 60_000;
+  const ttl = (settings.autoRefreshMinutes || 120) * 60_000;
+  const prevErrors = useQuoteStatus.getState().errors;
   const todo = tickers.filter((t, i) => {
     const q = cached[i];
-    const fresh = q && !q.manual && Date.now() - Date.parse(q.fetchedAt) < ttl;
-    if (fresh && !force) result.skipped.push(t);
-    return force || !fresh;
+    const fresh = !!q && Date.now() - Date.parse(q.fetchedAt) < ttl;
+    // Un ticker que falló hace poco no se reintenta automáticamente hasta el próximo intervalo.
+    const failedRecently = !q && !!prevErrors[t] && Date.now() - Date.parse(prevErrors[t].at) < ttl;
+    if ((fresh || failedRecently) && !force) result.skipped.push(t);
+    return force || !(fresh || failedRecently);
   });
+  if (todo.length === 0) return result;
 
   status.set({ refreshing: true, progress: { done: 0, total: todo.length } });
   const errors = { ...useQuoteStatus.getState().errors };

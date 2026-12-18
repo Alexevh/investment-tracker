@@ -157,6 +157,7 @@ export const settingsSchema = z.object({
   autoRefreshMinutes: nonNeg,
   cacheTtlMinutes: nonNeg,
   staleAfterMinutes: pos,
+  settingsRev: opt(z.number().int()),
 });
 
 export const backupSchema = z.object({

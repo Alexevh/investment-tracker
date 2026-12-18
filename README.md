@@ -41,8 +41,8 @@ Publicada en **https://alexevh.github.io/investment-tracker/** mediante GitHub A
 
 **Cómo funciona:**
 
-- **Caché:** un ticker no se vuelve a consultar dentro del TTL configurado (5 min por defecto).
-- **Refresco automático:** cada N minutos, solo con la pestaña visible. También hay un botón de actualización manual.
+- **Consulta online cada 2 horas:** una cotización obtenida hace menos de 2 h (configurable, mínimo 30 min) no se vuelve a pedir, aunque recargues la página o vuelvas a la pestaña. Un ticker que falló tampoco se reintenta hasta el próximo intervalo.
+- **Excepciones:** al registrar una compra se consulta de inmediato la cotización de ese ticker. Un ticker nuevo sin cotización (p. ej. recién agregado a la watchlist) se consulta al aparecer. El botón de actualización manual fuerza la consulta.
 - **Limitador por proveedor:** una ventana deslizante de 60 s respeta el plan gratuito.
 - **Fallback:** si un proveedor falla para un ticker, se prueba el siguiente.
 - **Pausas por error:** una clave inválida pausa ese proveedor 30 min y un límite alcanzado lo pausa 2 min. La app sigue funcionando con los últimos precios.

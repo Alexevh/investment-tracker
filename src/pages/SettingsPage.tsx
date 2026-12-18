@@ -120,8 +120,13 @@ function GeneralSection() {
     <SectionCard title="General" actions={<Button onClick={save}>Guardar</Button>}>
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <CurrencyInput label="Moneda de reporte (consolidación)" value={f.reportingCurrency} onChange={(v) => setF({ ...f, reportingCurrency: v })} />
-        <NumberInput label="Refresco automático (minutos, 0 = off)" min={0} value={f.autoRefreshMinutes} onChange={(v) => setF({ ...f, autoRefreshMinutes: Number(v) || 0 })} />
-        <NumberInput label="Caché de cotizaciones (minutos)" description="No se vuelve a consultar un ticker dentro de este plazo" min={0} value={f.cacheTtlMinutes} onChange={(v) => setF({ ...f, cacheTtlMinutes: Number(v) || 0 })} />
+        <NumberInput
+          label="Consultar cotizaciones online cada (minutos)"
+          description="Fuera de este intervalo solo se consulta al agregar una posición o con el botón de actualizar"
+          min={30}
+          value={f.autoRefreshMinutes}
+          onChange={(v) => setF({ ...f, autoRefreshMinutes: Math.max(30, Number(v) || 120), cacheTtlMinutes: Math.max(30, Number(v) || 120) })}
+        />
         <NumberInput label="Marcar como desactualizada después de (minutos)" min={1} value={f.staleAfterMinutes} onChange={(v) => setF({ ...f, staleAfterMinutes: Number(v) || 60 })} />
       </SimpleGrid>
     </SectionCard>
