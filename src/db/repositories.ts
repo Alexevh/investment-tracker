@@ -3,6 +3,7 @@ import { D, toNum } from '../domain/money';
 import { computePositions, heldQuantity, cashBalances } from '../domain/ledger';
 import { nowISO, periodOf } from '../domain/dates';
 import { optionShares } from '../domain/options';
+import { compareAccounts } from '../domain/valuation';
 import {
   DEFAULT_SETTINGS,
   SETTINGS_REV,
@@ -93,10 +94,31 @@ export async function saveAccount(a: Partial<Account> & { name: string; brokerId
     name: a.name.trim(),
     baseCurrency: normCur(a.baseCurrency),
     notes: a.notes,
+    sortOrder: a.sortOrder ?? (a.id ? (await db.accounts.get(a.id))?.sortOrder : undefined),
     createdAt: a.createdAt ?? nowISO(),
   };
   await db.accounts.put(row);
   return row;
+}
+
+/**
+ * Mueve una cuenta al lugar de otra (intercambio) en el orden de los listados por cuenta.
+ * Normaliza el orden de todas las cuentas (0..n-1) para que quede estable.
+ */
+export async function swapAccountOrder(id: ID, otherId: ID): Promise<void> {
+  await db.transaction('rw', db.accounts, db.brokers, async () => {
+    const [accounts, brokers] = await Promise.all([db.accounts.toArray(), db.brokers.toArray()]);
+    const bName = new Map(brokers.map((b) => [b.id, b.name]));
+    const ordered = accounts
+      .map((a) => ({ a, sortOrder: a.sortOrder, brokerName: bName.get(a.brokerId) ?? '', accountName: a.name }))
+      .sort(compareAccounts)
+      .map((x) => x.a);
+    const i = ordered.findIndex((a) => a.id === id);
+    const j = ordered.findIndex((a) => a.id === otherId);
+    assert(i >= 0 && j >= 0, 'Cuenta inexistente');
+    [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+    await db.accounts.bulkPut(ordered.map((a, k) => ({ ...a, sortOrder: k })));
+  });
 }
 
 export async function deleteAccount(id: ID): Promise<void> {

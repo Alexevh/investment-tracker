@@ -18,7 +18,7 @@ const pos = num.gt(0);
 const opt = <T extends z.ZodTypeAny>(s: T) => s.optional().nullable().transform((v) => v ?? undefined);
 
 export const brokerSchema = z.object({ id, name: z.string().min(1), notes: opt(z.string()), createdAt: datetime });
-export const accountSchema = z.object({ id, brokerId: id, name: z.string().min(1), baseCurrency: cur, notes: opt(z.string()), createdAt: datetime });
+export const accountSchema = z.object({ id, brokerId: id, name: z.string().min(1), baseCurrency: cur, notes: opt(z.string()), sortOrder: opt(z.number()), createdAt: datetime });
 export const instrumentSchema = z.object({ ticker: z.string().min(1), name: z.string(), currency: cur, quoteSymbol: opt(z.string()), notes: opt(z.string()) });
 export const tradeSchema = z.object({
   id,

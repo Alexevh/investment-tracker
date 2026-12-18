@@ -33,6 +33,8 @@ export interface Account {
   name: string;
   baseCurrency: Currency;
   notes?: string;
+  /** Orden elegido por el usuario en los listados por cuenta (menor = primero). */
+  sortOrder?: number;
   createdAt: ISODateTime;
 }
 

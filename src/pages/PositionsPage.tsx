@@ -19,6 +19,8 @@ import {
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
 import {
+  IconArrowDown,
+  IconArrowUp,
   IconDots,
   IconEdit,
   IconPlus,
@@ -30,6 +32,7 @@ import { useData } from "../app/DataContext";
 import { useAccountFilter, useValuation } from "../hooks/useAppData";
 import {
   closedSnapshotFor,
+  swapAccountOrder,
   deleteTrade,
   saveTrade,
   setManualQuote,
@@ -985,6 +988,9 @@ export function PositionsByAccount({
 }) {
   const collapsed = useUiStore((s) => s.collapsedAccounts) ?? NO_IDS;
   const toggle = useUiStore((s) => s.toggleAccount);
+  const move = (id: string, other?: string) => {
+    if (other) swapAccountOrder(id, other).catch(notifyError);
+  };
   const q = search.trim().toLowerCase();
   const groups = groupByAccount(valuation)
     .map((g) => ({
@@ -1005,7 +1011,7 @@ export function PositionsByAccount({
     );
   return (
     <Stack gap="md">
-      {groups.map((g) => (
+      {groups.map((g, idx) => (
         <SectionCard
           key={g.accountId}
           collapsed={!q && collapsed.includes(g.accountId)}
@@ -1041,6 +1047,20 @@ export function PositionsByAccount({
               <Text size="sm">
                 Total cuenta: <b>{fmtMoney(g.totalValue, rc)}</b>
               </Text>
+              {!q && groups.length > 1 && (
+                <Group gap={2} wrap="nowrap">
+                  <Tooltip label="Subir cuenta">
+                    <ActionIcon size="sm" variant="subtle" color="gray" disabled={idx === 0} onClick={() => move(g.accountId, groups[idx - 1]?.accountId)} aria-label={`Subir ${g.accountName}`}>
+                      <IconArrowUp size={14} />
+                    </ActionIcon>
+                  </Tooltip>
+                  <Tooltip label="Bajar cuenta">
+                    <ActionIcon size="sm" variant="subtle" color="gray" disabled={idx === groups.length - 1} onClick={() => move(g.accountId, groups[idx + 1]?.accountId)} aria-label={`Bajar ${g.accountName}`}>
+                      <IconArrowDown size={14} />
+                    </ActionIcon>
+                  </Tooltip>
+                </Group>
+              )}
             </Group>
           }
         >

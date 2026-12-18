@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from './db';
-import { deleteTrade, loadLedger, saveAccount, saveBroker, saveCashMovement, saveDividend, saveOption, saveTrade, setCashBalance, ValidationError, type OptionInput } from './repositories';
+import { deleteTrade, loadLedger, saveAccount, saveBroker, saveCashMovement, saveDividend, saveOption, saveTrade, setCashBalance, swapAccountOrder, ValidationError, type OptionInput } from './repositories';
 import { cashBalances, computePositions } from '../domain/ledger';
+import { compareAccounts } from '../domain/valuation';
 import { exportBackup, parseBackup, restoreBackup } from '../services/backup/backupService';
 import { maintainSnapshots, correctSnapshot } from '../services/snapshotService';
 
@@ -149,5 +150,29 @@ describe('backup JSON', () => {
     const oversell = structuredClone(b);
     oversell.data.trades.push({ ...b.data.trades[0], id: 'x', side: 'SELL', quantity: 999, date: '2026-05-01' });
     expect(parseBackup(JSON.stringify(oversell)).errors.join()).toMatch(/negativo/);
+  });
+});
+
+describe('orden de cuentas', () => {
+  it('intercambia cuentas, conserva el orden al editar y lo incluye en el backup', async () => {
+    const b = await saveBroker({ name: 'Zeta' });
+    const b2 = await saveBroker({ name: 'Alfa' });
+    const z = await saveAccount({ name: 'Usada', brokerId: b.id, baseCurrency: 'USD' });
+    const x = await saveAccount({ name: 'Vieja', brokerId: b2.id, baseCurrency: 'USD' });
+    const names = async () => {
+      const brokers = new Map((await db.brokers.toArray()).map((r) => [r.id, r.name]));
+      return (await db.accounts.toArray())
+        .map((a) => ({ sortOrder: a.sortOrder, brokerName: brokers.get(a.brokerId)!, accountName: a.name }))
+        .sort(compareAccounts)
+        .map((a) => a.accountName);
+    };
+    expect(await names()).toEqual(['Vieja', 'Usada']); // sin orden: por broker
+    await swapAccountOrder(z.id, x.id);
+    expect(await names()).toEqual(['Usada', 'Vieja']);
+    await saveAccount({ id: z.id, name: 'Usada 2', brokerId: b.id, baseCurrency: 'USD', createdAt: z.createdAt });
+    expect(await names()).toEqual(['Usada 2', 'Vieja']);
+    const parsed = parseBackup(JSON.stringify(await exportBackup({ includeApiKeys: false })));
+    expect(parsed.ok).toBe(true);
+    expect(parsed.backup!.data.accounts.find((a) => a.id === z.id)?.sortOrder).toBe(0);
   });
 });

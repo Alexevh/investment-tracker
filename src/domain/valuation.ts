@@ -27,8 +27,19 @@ export interface AccountCash {
   brokerId: ID;
   brokerName: string;
   baseCurrency: Currency;
+  sortOrder?: number;
   cash: Record<Currency, number>;
   cashReporting: number | null;
+}
+
+/** Orden de cuentas: el elegido por el usuario y, a igualdad, broker y nombre. */
+export function compareAccounts(
+  x: { sortOrder?: number; brokerName: string; accountName: string },
+  y: { sortOrder?: number; brokerName: string; accountName: string },
+): number {
+  const ox = x.sortOrder ?? Number.MAX_SAFE_INTEGER;
+  const oy = y.sortOrder ?? Number.MAX_SAFE_INTEGER;
+  return ox - oy || x.brokerName.localeCompare(y.brokerName) || x.accountName.localeCompare(y.accountName);
 }
 
 export interface PortfolioTotals {
@@ -168,6 +179,7 @@ export function valuePortfolio(input: ValuationInput): PortfolioValuation {
         brokerId: a.brokerId,
         brokerName: brokerById.get(a.brokerId)?.name ?? '',
         baseCurrency: a.baseCurrency,
+        sortOrder: a.sortOrder,
         cash,
         cashReporting: rep === null ? null : toNum(rep),
       };
@@ -236,6 +248,7 @@ export interface AccountGroup {
   accountId: ID;
   accountName: string;
   brokerName: string;
+  sortOrder?: number;
   /** Posiciones de la cuenta; weightPct recalculado sobre el valor de las posiciones de ESA cuenta. */
   positions: ValuedPosition[];
   positionsValue: number;
@@ -261,6 +274,7 @@ export function groupByAccount(v: PortfolioValuation): AccountGroup[] {
         accountId: a.accountId,
         accountName: a.accountName,
         brokerName: a.brokerName,
+        sortOrder: a.sortOrder,
         positions: ps.map((p) => ({
           ...p,
           weightPct: p.marketValueReporting === null || mv.isZero() ? null : toNum(D(p.marketValueReporting).div(mv).times(100), 6),
@@ -275,5 +289,5 @@ export function groupByAccount(v: PortfolioValuation): AccountGroup[] {
       };
     })
     .filter((g) => g.positions.length > 0 || Object.keys(g.cash).length > 0)
-    .sort((x, y) => x.brokerName.localeCompare(y.brokerName) || x.accountName.localeCompare(y.accountName));
+    .sort(compareAccounts);
 }
