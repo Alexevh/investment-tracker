@@ -188,3 +188,25 @@ describe('watchlist', () => {
     expect(evaluateWatch({ targetPrice: 100, alertType: 'REACH', tolerancePct: 1 }, null).state).toBe('NO_PRICE');
   });
 });
+
+describe('agrupación por cuenta', () => {
+  it('separa posiciones por cuenta con subtotales y peso dentro de la cuenta', async () => {
+    const { groupByAccount } = await import('./valuation');
+    const accs: Account[] = [...accounts, { id: 'A2', brokerId: 'B1', name: 'Secundaria', baseCurrency: 'USD', createdAt: ts }];
+    const v = valuePortfolio({
+      ledger: { ...empty, trades: [trade({ quantity: 10, price: 60 }), trade({ accountId: 'A2', quantity: 10, price: 50 }), trade({ accountId: 'A2', ticker: 'O', quantity: 10, price: 50, createdAt: 'z' })] },
+      accounts: accs,
+      brokers,
+      instruments: [],
+      quotes: new Map([['KO', q('KO', 70)], ['O', q('O', 30)]]),
+      fx: { reporting: 'USD', rates: {} },
+    });
+    const g = groupByAccount(v);
+    expect(g.map((x) => x.accountName)).toEqual(['Principal', 'Secundaria']);
+    expect(g[0].positions).toHaveLength(1);
+    expect(g[0].positions[0].weightPct).toBe(100);
+    expect(g[1].positionsValue).toBe(1000);
+    expect(g[1].unrealizedPnl).toBe(0); // +200 KO, −200 O
+    expect(g[1].positions.find((p) => p.ticker === 'KO')!.weightPct).toBe(70);
+  });
+});

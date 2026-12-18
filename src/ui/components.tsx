@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Alert, Autocomplete, Badge, Card, Group, Paper, Select, Stack, Text, Title, Tooltip, type ComboboxItemGroup, type SelectProps } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
+import { IconAlertTriangle, IconChevronDown, IconChevronRight, IconInfoCircle } from '@tabler/icons-react';
 import type { Account, Broker, Instrument, Quote } from '../domain/types';
 import { COMMON_CURRENCIES } from '../domain/fx';
 import { fmtDateTime, fmtMoney, fmtPct, fromNow, pnlColor } from './format';
@@ -36,11 +36,11 @@ export function KpiCard({ label, value, sub, color, hint }: { label: string; val
           </Tooltip>
         )}
       </Group>
-      <Text fz={22} fw={700} mt={6} c={color} style={{ fontVariantNumeric: 'tabular-nums' }}>
+      <Text fz={22} fw={700} mt={6} c={color} component="div" style={{ fontVariantNumeric: 'tabular-nums' }}>
         {value}
       </Text>
       {sub && (
-        <Text size="xs" c="dimmed" mt={2}>
+        <Text size="xs" c="dimmed" mt={2} component="div">
           {sub}
         </Text>
       )}
@@ -48,21 +48,49 @@ export function KpiCard({ label, value, sub, color, hint }: { label: string; val
   );
 }
 
-export function SectionCard({ title, children, actions, description }: { title: ReactNode; children: ReactNode; actions?: ReactNode; description?: ReactNode }) {
+export function SectionCard({
+  title,
+  children,
+  actions,
+  description,
+  collapsed,
+  onToggle,
+}: {
+  title: ReactNode;
+  children: ReactNode;
+  actions?: ReactNode;
+  description?: ReactNode;
+  /** Si se pasa onToggle la tarjeta es colapsable. */
+  collapsed?: boolean;
+  onToggle?: () => void;
+}) {
+  const collapsible = !!onToggle;
   return (
     <Card withBorder radius="md" p="md">
-      <Group justify="space-between" mb="sm">
-        <div>
-          <Text fw={600}>{title}</Text>
+      <Group justify="space-between" mb={collapsible && collapsed ? 0 : 'sm'} wrap="wrap">
+        <div
+          role={collapsible ? 'button' : undefined}
+          tabIndex={collapsible ? 0 : undefined}
+          aria-expanded={collapsible ? !collapsed : undefined}
+          onClick={onToggle}
+          onKeyDown={collapsible ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onToggle!()) : undefined}
+          style={collapsible ? { cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, userSelect: 'none' } : undefined}
+        >
+          {collapsible && (collapsed ? <IconChevronRight size={18} /> : <IconChevronDown size={18} />)}
+          <div>
+          <Text fw={600} component="div">
+            {title}
+          </Text>
           {description && (
-            <Text size="xs" c="dimmed">
+            <Text size="xs" c="dimmed" component="div">
               {description}
             </Text>
           )}
+          </div>
         </div>
         {actions}
       </Group>
-      {children}
+      {!(collapsible && collapsed) && children}
     </Card>
   );
 }
@@ -190,13 +218,13 @@ export function confirmDelete(what: string, onConfirm: () => Promise<unknown> | 
 /** Total en moneda de reporte con aclaración de monedas faltantes. */
 export function ReportingTotal({ value, currency, missingFx }: { value: number; currency: string; missingFx: string[] }) {
   return (
-    <Group gap={6} wrap="nowrap">
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
       <span>{fmtMoney(value, currency)}</span>
       {missingFx.length > 0 && (
         <Tooltip label={`Excluye importes en ${missingFx.join(', ')} por falta de tipo de cambio`}>
           <IconAlertTriangle size={16} color="var(--mantine-color-yellow-6)" />
         </Tooltip>
       )}
-    </Group>
+    </span>
   );
 }

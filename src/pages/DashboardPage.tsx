@@ -11,7 +11,7 @@ import { AllocationBars, ShareBar, StackedBars, ValueLine } from '../ui/charts';
 import { fmtMoney, fmtPct, pnlColor } from '../ui/format';
 import { describeRate } from '../domain/fx';
 import { snapshotValueFor } from '../domain/snapshots';
-import { PositionsTable } from './PositionsPage';
+import { PositionsByAccount } from './PositionsPage';
 
 export function DashboardPage() {
   const data = useData();
@@ -91,6 +91,14 @@ export function DashboardPage() {
         <KpiCard label="Opciones abiertas" value={openOptions.length} sub={<Anchor component={Link} to="/options" size="xs">Ver opciones</Anchor>} />
       </SimpleGrid>
 
+      <Group justify="space-between" mb="xs">
+        <Text fw={600}>Posiciones por cuenta</Text>
+        <Anchor component={Link} to="/positions" size="sm">Gestionar posiciones</Anchor>
+      </Group>
+      <Stack mb="md">
+        <PositionsByAccount valuation={v} rc={rc} stale={data.settings.staleAfterMinutes} compact />
+      </Stack>
+
       <Grid mb="md">
         <Grid.Col span={{ base: 12, lg: 7 }}>
           <SectionCard title="Evolución del valor del portfolio" description={`Cierre de cada mes (snapshots) en ${rc}${filter ? ', filtrado' : ''}`}>
@@ -130,9 +138,6 @@ export function DashboardPage() {
         </Grid.Col>
       </Grid>
 
-      <SectionCard title="Posiciones" actions={<Anchor component={Link} to="/positions" size="sm">Gestionar posiciones</Anchor>}>
-        <PositionsTable positions={v.positions} rc={rc} stale={data.settings.staleAfterMinutes} compact />
-      </SectionCard>
       {Object.keys(data.fx.rates).length > 0 && (
         <Group mt="xs" gap="lg">
           {Object.keys(data.fx.rates).map((c) => (

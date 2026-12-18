@@ -231,3 +231,49 @@ export function allocationOf(v: PortfolioValuation) {
     ], false),
   };
 }
+
+export interface AccountGroup {
+  accountId: ID;
+  accountName: string;
+  brokerName: string;
+  /** Posiciones de la cuenta; weightPct recalculado sobre el valor de las posiciones de ESA cuenta. */
+  positions: ValuedPosition[];
+  positionsValue: number;
+  invested: number;
+  unrealizedPnl: number;
+  unrealizedPct: number | null;
+  cash: Record<Currency, number>;
+  cashReporting: number | null;
+  /** Posiciones + cash, en moneda de reporte. */
+  totalValue: number;
+}
+
+/** Agrupa la valuación por cuenta (orden: broker, cuenta). Incluye cuentas sin posiciones si tienen cash. */
+export function groupByAccount(v: PortfolioValuation): AccountGroup[] {
+  return v.accounts
+    .map((a) => {
+      const ps = v.positions.filter((p) => p.accountId === a.accountId);
+      const mv = ps.reduce((acc, p) => acc.plus(p.marketValueReporting ?? 0), D(0));
+      const cost = ps.reduce((acc, p) => acc.plus(p.costBasisReporting ?? 0), D(0));
+      const unr = ps.reduce((acc, p) => acc.plus(p.unrealizedPnlReporting ?? 0), D(0));
+      const costWithQuote = ps.reduce((acc, p) => (p.marketValue !== null && p.costBasisReporting !== null ? acc.plus(p.costBasisReporting) : acc), D(0));
+      return {
+        accountId: a.accountId,
+        accountName: a.accountName,
+        brokerName: a.brokerName,
+        positions: ps.map((p) => ({
+          ...p,
+          weightPct: p.marketValueReporting === null || mv.isZero() ? null : toNum(D(p.marketValueReporting).div(mv).times(100), 6),
+        })),
+        positionsValue: toNum(mv),
+        invested: toNum(cost),
+        unrealizedPnl: toNum(unr),
+        unrealizedPct: costWithQuote.isZero() ? null : toNum(unr.div(costWithQuote).times(100), 6),
+        cash: a.cash,
+        cashReporting: a.cashReporting,
+        totalValue: toNum(mv.plus(a.cashReporting ?? 0)),
+      };
+    })
+    .filter((g) => g.positions.length > 0 || Object.keys(g.cash).length > 0)
+    .sort((x, y) => x.brokerName.localeCompare(y.brokerName) || x.accountName.localeCompare(y.accountName));
+}
