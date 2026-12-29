@@ -42,8 +42,16 @@ describe('8 pilares', () => {
 
 describe('valor por escenarios', () => {
   const c = { growthPct: 10, netMarginPct: 20, fcfMarginPct: 10, pe: 15, pfcf: 15 };
-  it('si el crecimiento iguala al retorno, el valor es ingresos × margen × múltiplo', () => {
-    expect(scenarioValue(100, c, 10, 10, 150)).toEqual({ byEarnings: 300, byFcf: 150, value: 225, upsidePct: 50 });
+  it('si el crecimiento iguala al retorno, el valor la venta es ingresos × margen × múltiplo y cada flujo, ingresos × margen', () => {
+    expect(scenarioValue(100, c, 10, 10, 150)).toEqual({ byEarnings: 300, byFcf: 250, fcfFlows: 100, fcfExit: 150, value: 275, upsidePct: 83.33 });
+  });
+
+  it('por FCF reproduce el analizador de Everything Money (GOOG, 254,99 / 475 / 1.089)', () => {
+    // Ingresos por acción calibrados con el escenario bajo; medio y alto verifican la fórmula.
+    const fcf = (growthPct: number, m: number, k: number) => scenarioValue(36.867, { growthPct, netMarginPct: m, fcfMarginPct: m, pe: k, pfcf: k }, 10, 9.5).byFcf!;
+    expect(fcf(7, 28, 20)).toBeCloseTo(254.99, 1);
+    expect(Math.abs(fcf(12, 32, 23) / 475 - 1)).toBeLessThan(0.005);
+    expect(Math.abs(fcf(20, 36, 26) / 1089 - 1)).toBeLessThan(0.005);
   });
 
   it('descuenta al retorno deseado y omite el método con margen negativo', () => {

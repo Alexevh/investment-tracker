@@ -3,8 +3,9 @@ import type { FundamentalsData, QualityData, ScenarioCase, ScenarioInputs, Valua
 
 /**
  * Valor por escenarios: proyecta los ingresos por acción, les aplica un margen y un múltiplo de
- * salida, y descuenta al retorno deseado. No suma dividendos ni caja, no resta deuda y supone que
- * la cantidad de acciones no cambia.
+ * salida, y descuenta al retorno deseado. Por FCF suma además la caja generada cada año. Por
+ * ganancias solo cuenta la venta: parte de la ganancia se reinvierte para crecer y sumarla la
+ * contaría dos veces. No contempla la caja ni la deuda actuales, ni cambios en la cantidad de acciones.
  */
 
 export const CASES = ['low', 'mid', 'high'] as const;
@@ -12,7 +13,12 @@ export type CaseId = (typeof CASES)[number];
 
 export interface ScenarioResult {
   byEarnings: number | null;
+  /** Flujos intermedios + venta. */
   byFcf: number | null;
+  /** Valor presente del FCF de los años de proyección. */
+  fcfFlows: number | null;
+  /** Valor presente de la venta al múltiplo P/FCF. */
+  fcfExit: number | null;
   /** Promedio de los métodos que aplican. */
   value: number | null;
   upsidePct: number | null;
@@ -53,12 +59,20 @@ export function defaultScenario(q: QualityData, inputs: FundamentalsData, rps: n
 }
 
 export function scenarioValue(rps: number | null, c: ScenarioCase, years: number, returnPct: number, price?: number | null): ScenarioResult {
-  if (!rps || rps <= 0 || !(years >= 1) || !(returnPct > -100) || c.growthPct <= -100) return { byEarnings: null, byFcf: null, value: null, upsidePct: null };
-  const factor = (rps * (1 + c.growthPct / 100) ** years) / (1 + returnPct / 100) ** years;
-  const calc = (marginPct: number, multiple: number) => (marginPct > 0 && multiple > 0 ? r2(factor * (marginPct / 100) * multiple) : null);
-  const byEarnings = calc(c.netMarginPct, c.pe);
-  const byFcf = calc(c.fcfMarginPct, c.pfcf);
+  if (!rps || rps <= 0 || !(years >= 1) || !(returnPct > -100) || c.growthPct <= -100) return { byEarnings: null, byFcf: null, fcfFlows: null, fcfExit: null, value: null, upsidePct: null };
+  // Ingresos por acción del año t, a valor de hoy.
+  const pv = (t: number) => rps * ((1 + c.growthPct / 100) / (1 + returnPct / 100)) ** t;
+  const exit = (marginPct: number, multiple: number) => (marginPct > 0 && multiple > 0 ? pv(years) * (marginPct / 100) * multiple : null);
+  const earnings = exit(c.netMarginPct, c.pe);
+  const byEarnings = earnings === null ? null : r2(earnings);
+  const fcfExit = exit(c.fcfMarginPct, c.pfcf);
+  let fcfFlows: number | null = null;
+  if (fcfExit !== null) {
+    fcfFlows = 0;
+    for (let t = 1; t <= years; t++) fcfFlows += pv(t) * (c.fcfMarginPct / 100);
+  }
+  const byFcf = fcfExit === null || fcfFlows === null ? null : r2(fcfExit + fcfFlows);
   const vals = [byEarnings, byFcf].filter((v): v is number => v !== null);
   const value = vals.length ? r2(vals.reduce((x, y) => x + y, 0) / vals.length) : null;
-  return { byEarnings, byFcf, value, upsidePct: value !== null && price && price > 0 ? r2((value / price - 1) * 100) : null };
+  return { byEarnings, byFcf, fcfFlows: fcfFlows === null ? null : r2(fcfFlows), fcfExit: fcfExit === null ? null : r2(fcfExit), value, upsidePct: value !== null && price && price > 0 ? r2((value / price - 1) * 100) : null };
 }

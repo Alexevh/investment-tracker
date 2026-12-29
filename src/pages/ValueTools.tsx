@@ -74,7 +74,7 @@ export function ScenarioSection({ rps, scenario, custom, onChange, onReset, pric
         )}
       </Group>
       <Text size="xs" c="dimmed">
-        Precio máximo a pagar hoy para obtener el retorno deseado: ingresos por acción × (1 + crecimiento)^años × margen × múltiplo ÷ (1 + retorno)^años. No contempla dividendos, deuda, caja ni cambios en la cantidad de acciones, y no modifica el precio objetivo. Los valores sugeridos salen de la historia: ajustalos.
+        Precio máximo a pagar hoy para obtener el retorno deseado. Por FCF: la caja generada cada año más la venta final al múltiplo de salida, a valor de hoy. Por ganancias: solo la venta final, porque parte de la ganancia se reinvierte para crecer; es más conservador. No contempla la deuda ni la caja actuales, ni cambios en la cantidad de acciones, y no modifica el precio objetivo. Los valores sugeridos salen de la historia: ajustalos.
       </Text>
       {rps === null ? (
         <Text size="sm" c="dimmed">Faltan los ingresos por acción: traé los estados contables.</Text>
@@ -118,7 +118,12 @@ export function ScenarioSection({ rps, scenario, custom, onChange, onReset, pric
                   <Table.Tr key={k}>
                     <Table.Td>{k === 'byEarnings' ? 'Valor por ganancias' : 'Valor por FCF'}</Table.Td>
                     {results.map(({ c, r }) => (
-                      <Table.Td key={c}>{r[k] === null ? '—' : fmtPrice(r[k], currency)}</Table.Td>
+                      <Table.Td key={c}>
+                        {r[k] === null ? '—' : fmtPrice(r[k], currency)}
+                        {k === 'byFcf' && r.fcfFlows !== null && (
+                          <Text size="xs" c="dimmed">Flujos {fmtPrice(r.fcfFlows, currency)} + venta {fmtPrice(r.fcfExit, currency)}</Text>
+                        )}
+                      </Table.Td>
                     ))}
                   </Table.Tr>
                 ))}
