@@ -2,15 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Accordion, Alert, Anchor, Badge, Button, Group, Loader, Modal, NumberInput, SegmentedControl, SimpleGrid, Stack, Table, Text, Tooltip } from '@mantine/core';
 import { IconRefresh } from '@tabler/icons-react';
 import { useData } from '../app/DataContext';
-import { saveFundamentalOverrides, saveSettings, saveWatchItem } from '../db/repositories';
+import { saveFundamentalOverrides, saveScenario, saveSettings, saveWatchItem } from '../db/repositories';
 import { analyzeIntrinsic, effectiveFundamentals, isReit, VERDICT_COLOR, VERDICT_LABEL, type IntrinsicAnalysis } from '../domain/intrinsic';
 import { effectiveQuality, qualityChecks, type CheckStatus } from '../domain/quality';
-import { DEFAULT_VALUATION, type FundamentalsData, type FundamentalsField, type ValuationAssumptions, type WatchItem } from '../domain/types';
+import { defaultScenario, revenuePerShare } from '../domain/scenarios';
+import { DEFAULT_VALUATION, type FundamentalsData, type FundamentalsField, type ScenarioInputs, type ValuationAssumptions, type WatchItem } from '../domain/types';
 import { FUNDAMENTALS_PROVIDERS, refreshFundamentals, refreshStatements, STATEMENTS_CALLS, STATEMENTS_PROVIDER } from '../services/fundamentals/fundamentalsService';
 import { refreshQuotes } from '../services/quotes/quoteService';
 import { PROVIDERS } from '../services/quotes/providers';
 import { KpiCard, Pnl, notifyError, notifyOk } from '../ui/components';
 import { fmtDateTime, fmtPct, fmtPrice } from '../ui/format';
+import { PillarsSection, ScenarioSection } from './ValueTools';
 import type { AppData } from '../hooks/useAppData';
 
 const FIELD_INFO: Record<FundamentalsField, { label: string; help: string; suffix?: string }> = {
@@ -166,6 +168,7 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
   const [reitOverride, setReitOverride] = useState<boolean | undefined>(f?.isReitOverride);
   const reit = reitOverride ?? f?.isReit ?? false;
   const shownFields = reit ? REIT_FIELDS : COMMON_FIELDS;
+  const [scenario, setScenario] = useState<ScenarioInputs | undefined>(f?.scenario);
   const [loading, setLoading] = useState(false);
   const hasFundamentalsProvider = data.settings.providers.some((p) => p.enabled && p.apiKey.trim() && FUNDAMENTALS_PROVIDERS.includes(p.id));
 
@@ -193,11 +196,16 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
   const an = useMemo(() => analyzeIntrinsic(quote?.price, inputs, assume, { reit }), [quote?.price, JSON.stringify(inputs), assume, reit]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirtyInputs = FIELDS.some((k) => fromInput(overrides[k]) !== f?.overrides?.[k]) || reitOverride !== f?.isReitOverride;
   const dirtyAssume = JSON.stringify(assume) !== JSON.stringify(data.settings.valuation ?? DEFAULT_VALUATION);
+  const dirtyScenario = JSON.stringify(scenario) !== JSON.stringify(f?.scenario);
+  const quality = effectiveQuality(f);
+  const currencies = { quote: currency, statements: f?.statements?.currency };
+  const rps = revenuePerShare(quality, inputs, currencies);
   const currencyMismatch = f?.currency && currency && f.currency !== currency;
 
   const saveAll = async () => {
     try {
       if (dirtyInputs) await saveFundamentalOverrides(ticker, ov, reitOverride);
+      if (dirtyScenario) await saveScenario(ticker, scenario);
       if (dirtyAssume) await saveSettings({ valuation: assume });
       notifyOk('Análisis guardado');
     } catch (e) {
@@ -314,6 +322,20 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
         </Table>
 
         <QualitySection ticker={ticker} inputs={inputs} reit={reit} busy={loading} />
+        {!reit && (
+          <>
+            <PillarsSection quality={quality} price={quote?.price} currency={currencies} />
+            <ScenarioSection
+              rps={rps}
+              scenario={scenario ?? defaultScenario(quality, inputs, rps, assume)}
+              custom={scenario !== undefined}
+              onChange={setScenario}
+              onReset={() => setScenario(undefined)}
+              price={quote?.price}
+              currency={currency}
+            />
+          </>
+        )}
 
         <Accordion variant="contained" multiple defaultValue={an.validModels < 4 ? ['inputs'] : []}>
           <Accordion.Item value="inputs">
@@ -396,7 +418,7 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
             <Button variant="default" onClick={onClose}>
               Cerrar
             </Button>
-            <Button disabled={!dirtyInputs && !dirtyAssume} onClick={saveAll}>
+            <Button disabled={!dirtyInputs && !dirtyAssume && !dirtyScenario} onClick={saveAll}>
               Guardar cambios
             </Button>
           </Group>

@@ -1,0 +1,141 @@
+import { Anchor, Badge, Group, NumberInput, Stack, Table, Text } from '@mantine/core';
+import { evaluatePillars, pillarScore, type PillarStatus } from '../domain/pillars';
+import { CASES, scenarioValue, type CaseId } from '../domain/scenarios';
+import type { QualityData, ScenarioCase, ScenarioInputs } from '../domain/types';
+import { Pnl } from '../ui/components';
+import { fmtPrice } from '../ui/format';
+
+const PILLAR_BADGE: Record<PillarStatus, { label: string; color: string }> = {
+  PASS: { label: 'Cumple', color: 'teal' },
+  FAIL: { label: 'No cumple', color: 'orange' },
+  NO_DATA: { label: 'Sin datos', color: 'gray' },
+};
+
+export function PillarsSection({ quality, price, currency }: { quality: QualityData; price?: number; currency: { quote?: string; statements?: string } }) {
+  const pillars = evaluatePillars(quality, price, currency);
+  const { passed, known } = pillarScore(pillars);
+  return (
+    <Stack gap="xs">
+      <Group gap="xs">
+        <Text fw={600}>8 pilares</Text>
+        <Badge color={known ? 'blue' : 'gray'} variant="light" size="sm">
+          {known ? `Cumple ${passed} de ${known}${known < pillars.length ? ` · ${pillars.length - known} sin datos` : ''}` : 'Sin datos'}
+        </Badge>
+      </Group>
+      <Text size="xs" c="dimmed">
+        Filtro rápido de Everything Money: no hace falta cumplir los 8 ni alcanza con cumplirlos. Es exigente con empresas de alto crecimiento y no sirve bien para bancos. Se completa al traer los estados contables.
+      </Text>
+      <Table withTableBorder verticalSpacing="xs">
+        <Table.Tbody>
+          {pillars.map((p) => (
+            <Table.Tr key={p.id}>
+              <Table.Td>
+                <Text size="sm" fw={600}>{p.name}</Text>
+                <Text size="xs" c="dimmed">{p.rule}</Text>
+              </Table.Td>
+              <Table.Td>
+                <Badge color={PILLAR_BADGE[p.status].color} variant="light" size="sm">
+                  {PILLAR_BADGE[p.status].label}
+                </Badge>
+              </Table.Td>
+              <Table.Td>
+                <Text size="xs">{p.detail}</Text>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Stack>
+  );
+}
+
+const CASE_LABEL: Record<CaseId, string> = { low: 'Bajo', mid: 'Medio', high: 'Alto' };
+const ROWS: { key: keyof ScenarioCase; label: string; suffix: string }[] = [
+  { key: 'growthPct', label: 'Crecimiento de ingresos', suffix: ' %' },
+  { key: 'netMarginPct', label: 'Margen neto', suffix: ' %' },
+  { key: 'fcfMarginPct', label: 'Margen de FCF', suffix: ' %' },
+  { key: 'pe', label: 'P/E de salida', suffix: '×' },
+  { key: 'pfcf', label: 'P/FCF de salida', suffix: '×' },
+];
+
+export function ScenarioSection({ rps, scenario, custom, onChange, onReset, price, currency }: { rps: number | null; scenario: ScenarioInputs; custom: boolean; onChange: (s: ScenarioInputs) => void; onReset: () => void; price?: number; currency?: string }) {
+  const results = CASES.map((c) => ({ c, r: scenarioValue(rps, scenario[c], scenario.years, scenario.returnPct, price) }));
+  const set = (v: number | string, apply: (n: number) => ScenarioInputs) => {
+    if (v !== '' && Number.isFinite(Number(v))) onChange(apply(Number(v)));
+  };
+  return (
+    <Stack gap="xs">
+      <Group justify="space-between">
+        <Text fw={600}>Valor por escenarios</Text>
+        {custom && (
+          <Anchor size="xs" component="button" onClick={onReset}>
+            Volver a los valores sugeridos
+          </Anchor>
+        )}
+      </Group>
+      <Text size="xs" c="dimmed">
+        Precio máximo a pagar hoy para obtener el retorno deseado: ingresos por acción × (1 + crecimiento)^años × margen × múltiplo ÷ (1 + retorno)^años. No contempla dividendos, deuda, caja ni cambios en la cantidad de acciones, y no modifica el precio objetivo. Los valores sugeridos salen de la historia: ajustalos.
+      </Text>
+      {rps === null ? (
+        <Text size="sm" c="dimmed">Faltan los ingresos por acción: traé los estados contables.</Text>
+      ) : (
+        <>
+          <Group gap="sm">
+            <NumberInput size="xs" w={140} label="Retorno deseado anual" value={scenario.returnPct} onChange={(v) => set(v, (n) => ({ ...scenario, returnPct: n }))} min={0} max={50} decimalScale={1} decimalSeparator="," suffix=" %" />
+            <NumberInput size="xs" w={140} label="Años de proyección" value={scenario.years} onChange={(v) => set(v, (n) => ({ ...scenario, years: n }))} min={1} max={20} clampBehavior="strict" allowDecimal={false} />
+            <Text size="xs" c="dimmed">Ingresos por acción: {fmtPrice(rps, currency)}</Text>
+          </Group>
+          <Table.ScrollContainer minWidth={480}>
+            <Table withTableBorder verticalSpacing={6}>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th />
+                  {CASES.map((c) => (
+                    <Table.Th key={c}>{CASE_LABEL[c]}</Table.Th>
+                  ))}
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {ROWS.map((row) => (
+                  <Table.Tr key={row.key}>
+                    <Table.Td>{row.label}</Table.Td>
+                    {CASES.map((c) => (
+                      <Table.Td key={c}>
+                        <NumberInput
+                          size="xs"
+                          aria-label={`${row.label}, escenario ${CASE_LABEL[c].toLowerCase()}`}
+                          value={scenario[c][row.key]}
+                          onChange={(v) => set(v, (n) => ({ ...scenario, [c]: { ...scenario[c], [row.key]: n } }))}
+                          decimalScale={1}
+                          decimalSeparator=","
+                          suffix={row.suffix}
+                        />
+                      </Table.Td>
+                    ))}
+                  </Table.Tr>
+                ))}
+                {(['byEarnings', 'byFcf'] as const).map((k) => (
+                  <Table.Tr key={k}>
+                    <Table.Td>{k === 'byEarnings' ? 'Valor por ganancias' : 'Valor por FCF'}</Table.Td>
+                    {results.map(({ c, r }) => (
+                      <Table.Td key={c}>{r[k] === null ? '—' : fmtPrice(r[k], currency)}</Table.Td>
+                    ))}
+                  </Table.Tr>
+                ))}
+                <Table.Tr>
+                  <Table.Td fw={600}>Valor promedio</Table.Td>
+                  {results.map(({ c, r }) => (
+                    <Table.Td key={c}>
+                      <Text fw={700}>{r.value === null ? '—' : fmtPrice(r.value, currency)}</Text>
+                      {r.upsidePct !== null && <Text size="xs" component="div">vs. precio: <Pnl value={r.upsidePct} pct /></Text>}
+                    </Table.Td>
+                  ))}
+                </Table.Tr>
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+        </>
+      )}
+    </Stack>
+  );
+}

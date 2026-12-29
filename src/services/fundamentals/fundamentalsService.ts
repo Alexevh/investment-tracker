@@ -256,5 +256,6 @@ export async function refreshStatements(ticker: string, { gapMs = 1200, signal }
   const cashFlow = await call('CASH_FLOW');
   const data = qualityFromStatements({ income, balance, cashFlow });
   if (!Object.keys(data).length) throw new Error(`Alpha Vantage no tiene estados trimestrales suficientes para ${t}`);
-  return saveStatements(t, data);
+  const reported = (balance.quarterlyReports as Record<string, unknown>[] | undefined)?.[0]?.reportedCurrency;
+  return saveStatements(t, data, typeof reported === 'string' && reported !== 'None' ? reported.toUpperCase() : undefined);
 }

@@ -178,7 +178,16 @@ const qualityData = z.object({
   revenueGrowth5y: opt(num),
   revenueGrowth10y: opt(num),
   goodwillChangePct: opt(num),
+  revenueTtm: opt(num),
+  revenue5y: opt(num),
+  netIncome5yAgo: opt(num),
+  fcf5yAgo: opt(num),
+  sharesOutstanding: opt(num),
+  sharesChange5yPct: opt(num),
+  longTermDebt: opt(num),
 });
+const scenarioCase = z.object({ growthPct: num, netMarginPct: num, fcfMarginPct: num, pe: num, pfcf: num });
+const scenarioSchema = z.object({ years: num, returnPct: num, low: scenarioCase, mid: scenarioCase, high: scenarioCase });
 export const fundamentalsSchema = z.object({
   ticker: z.string().min(1),
   fetched: fundamentalsData,
@@ -190,7 +199,8 @@ export const fundamentalsSchema = z.object({
   fetchError: opt(z.string()),
   overrides: fundamentalsData,
   quality: opt(qualityData),
-  statements: opt(z.object({ data: qualityData, fetchedAt: datetime })),
+  statements: opt(z.object({ data: qualityData, fetchedAt: datetime, currency: opt(z.string()) })),
+  scenario: opt(scenarioSchema),
   updatedAt: datetime,
 });
 const valuationSchema = z.object({

@@ -22,6 +22,7 @@ import {
   type OptionTrade,
   type QualityData,
   type Quote,
+  type ScenarioInputs,
   type Trade,
   type WatchItem,
 } from '../domain/types';
@@ -490,12 +491,29 @@ export async function saveFundamentalOverrides(ticker: string, overrides: Fundam
 }
 
 /** Guarda las métricas calculadas con los estados contables, sin tocar el resto. */
-export async function saveStatements(ticker: string, data: QualityData): Promise<Fundamentals> {
+export async function saveStatements(ticker: string, data: QualityData, currency?: string): Promise<Fundamentals> {
   const t = normTicker(ticker);
   assert(t, 'Ticker obligatorio');
   return db.transaction('rw', db.fundamentals, async () => {
     const cur = await db.fundamentals.get(t);
-    const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, overrides: {}, ...cur, statements: { data, fetchedAt: nowISO() }, updatedAt: nowISO() };
+    const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, overrides: {}, ...cur, statements: { data, fetchedAt: nowISO(), currency }, updatedAt: nowISO() };
+    await db.fundamentals.put(row);
+    return row;
+  });
+}
+
+/** Guarda los escenarios del usuario; undefined vuelve a los sugeridos. */
+export async function saveScenario(ticker: string, scenario: ScenarioInputs | undefined): Promise<Fundamentals> {
+  const t = normTicker(ticker);
+  assert(t, 'Ticker obligatorio');
+  if (scenario) {
+    assert(Number.isInteger(scenario.years) && scenario.years >= 1 && scenario.years <= 20, 'Los años de proyección deben estar entre 1 y 20');
+    assert(isNonNeg(scenario.returnPct), 'El retorno deseado no puede ser negativo');
+    for (const c of [scenario.low, scenario.mid, scenario.high]) assert(Object.values(c).every(Number.isFinite) && c.growthPct > -100, 'Revisá los supuestos de los escenarios');
+  }
+  return db.transaction('rw', db.fundamentals, async () => {
+    const cur = await db.fundamentals.get(t);
+    const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, overrides: {}, ...cur, scenario, updatedAt: nowISO() };
     await db.fundamentals.put(row);
     return row;
   });
@@ -520,6 +538,7 @@ export async function saveFetchedFundamentals(ticker: string, r: { data: Fundame
       fetchError: r.error,
       quality: r.quality && Object.keys(r.quality).length ? r.quality : cur?.quality,
       statements: cur?.statements,
+      scenario: cur?.scenario,
       updatedAt: nowISO(),
     };
     await db.fundamentals.put(row);

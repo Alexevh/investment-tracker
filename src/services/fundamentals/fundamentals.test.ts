@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../db/db';
-import { mergeSettings, saveFundamentalOverrides } from '../../db/repositories';
+import { mergeSettings, saveFundamentalOverrides, saveScenario } from '../../db/repositories';
 import { effectiveFundamentals } from '../../domain/intrinsic';
 import { refreshFundamentals, refreshStatements } from './fundamentalsService';
 import { resetRateLimiter } from '../quotes/quoteService';
@@ -114,10 +114,15 @@ describe('estados contables (a demanda)', () => {
     const f = await refreshStatements('ibm', { gapMs: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(f.statements?.data).toMatchObject({ profitMarginTtm: 10, grossMargin5y: 50, netIncomeTtm: 40 });
+    const k = { growthPct: 1, netMarginPct: 1, fcfMarginPct: 1, pe: 1, pfcf: 1 };
+    const scenario = { years: 5, returnPct: 10, low: k, mid: k, high: k };
+    await expect(saveScenario('IBM', { ...scenario, years: 0 })).rejects.toThrow(/años/);
+    await saveScenario('IBM', scenario);
     resetRateLimiter();
     await refreshFundamentals('IBM', { force: true });
     const after = await saveFundamentalOverrides('IBM', { eps: 1 });
     expect(after.statements).toEqual(f.statements);
+    expect(after.scenario).toEqual(scenario);
     expect(after.fetched.eps).toBe(11.72);
   });
 

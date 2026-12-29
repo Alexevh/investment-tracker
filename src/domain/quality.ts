@@ -117,6 +117,18 @@ export function qualityFromStatements(s: { cashFlow?: Report; income?: Report; b
     }
     return total / idx.length;
   };
+  // Un salto de un trimestre a otro indica un split sin ajustar (o una emisión enorme): no es comparable.
+  const shares = bal.slice(0, 21).map((r) => num(r.commonStockSharesOutstanding));
+  const sharesChange = () => {
+    if (sumQuarters(bal, 0, 21, () => 0) === undefined) return undefined;
+    for (let i = 0; i < 20; i++) {
+      const a = shares[i];
+      const b = shares[i + 1];
+      if (!a || !b || a / b > 1.4 || a / b < 0.7) return undefined;
+    }
+    return (shares[0]! / shares[20]! - 1) * 100;
+  };
+  const yearAgo5 = (rows: Report[], get: (r: Report) => number | undefined) => (sumQuarters(rows, 0, 24, () => 0) === undefined ? undefined : sumQuarters(rows, 20, 4, get));
   const goodwillNow = num(bal[0]?.goodwill);
   const goodwillThen = sumQuarters(bal, 0, 21, () => 0) === undefined ? undefined : num(bal[20].goodwill);
   const goodwillChange = goodwillNow !== undefined && goodwillThen !== undefined ? goodwillNow - goodwillThen : undefined;
@@ -138,17 +150,25 @@ export function qualityFromStatements(s: { cashFlow?: Report; income?: Report; b
     revenueGrowth5y: growth(5),
     revenueGrowth10y: growth(10),
     goodwillChangePct: pctOf(goodwillChange, revenueTtm),
+    revenueTtm,
+    revenue5y,
+    netIncome5yAgo: yearAgo5(niRows, ni),
+    fcf5yAgo: yearAgo5(cf, fcf),
+    sharesOutstanding: shares[0] || undefined,
+    sharesChange5yPct: sharesChange(),
+    longTermDebt: num(bal[0]?.longTermDebtNoncurrent) ?? num(bal[0]?.longTermDebt) ?? num(bal[0]?.shortLongTermDebtTotal),
   });
 }
 
 /** Métricas que se comparan entre sí: se toman siempre de una misma fuente. */
 const GROUPS: (keyof QualityData)[][] = [
-  ['netIncomeTtm', 'netIncome5y', 'fcfTtm', 'fcf5y', 'dividendsTtm', 'dividends5y'],
+  ['netIncomeTtm', 'netIncome5y', 'fcfTtm', 'fcf5y', 'dividendsTtm', 'dividends5y', 'netIncome5yAgo', 'fcf5yAgo'],
   ['profitMarginTtm', 'profitMargin5y'],
   ['grossMarginTtm', 'grossMargin5y'],
   ['roicTtm', 'roic5y'],
   ['revenueGrowth3y', 'revenueGrowth5y', 'revenueGrowth10y'],
   ['goodwillChangePct'],
+  ['revenueTtm', 'revenue5y', 'sharesOutstanding', 'sharesChange5yPct', 'longTermDebt'],
 ];
 
 /** Los estados contables tienen prioridad; lo que no cubran se completa con el proveedor de ratios. */

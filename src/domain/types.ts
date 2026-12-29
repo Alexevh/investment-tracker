@@ -204,6 +204,31 @@ export interface QualityData {
   revenueGrowth10y?: number;
   /** Aumento del goodwill en 5 años, en % de los ingresos anuales: aproxima las adquisiciones. */
   goodwillChangePct?: number;
+  revenueTtm?: number;
+  revenue5y?: number;
+  /** 12 meses que terminaron hace 5 años. */
+  netIncome5yAgo?: number;
+  fcf5yAgo?: number;
+  sharesOutstanding?: number;
+  /** Variación de las acciones en circulación en 5 años, en %. */
+  sharesChange5yPct?: number;
+  longTermDebt?: number;
+}
+
+/** Supuestos de un escenario; crecimiento y márgenes en %. */
+export interface ScenarioCase {
+  growthPct: number;
+  netMarginPct: number;
+  fcfMarginPct: number;
+  pe: number;
+  pfcf: number;
+}
+export interface ScenarioInputs {
+  years: number;
+  returnPct: number;
+  low: ScenarioCase;
+  mid: ScenarioCase;
+  high: ScenarioCase;
 }
 
 /** Fundamentales de un ticker: lo obtenido del proveedor y las correcciones del usuario, por separado. */
@@ -225,7 +250,9 @@ export interface Fundamentals {
   /** Métricas de calidad obtenidas junto con los fundamentales (parciales). */
   quality?: QualityData;
   /** Métricas calculadas con los estados contables completos (se piden a demanda). */
-  statements?: { data: QualityData; fetchedAt: ISODateTime };
+  statements?: { data: QualityData; fetchedAt: ISODateTime; currency?: Currency };
+  /** Escenarios ajustados por el usuario; sin valor se usan los sugeridos. */
+  scenario?: ScenarioInputs;
   updatedAt: ISODateTime;
 }
 
