@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActionIcon, Badge, Button, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
 import { IconAlertTriangle, IconBell, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useData } from '../app/DataContext';
 import { useValuation } from '../hooks/useAppData';
@@ -8,6 +8,7 @@ import { ALERT_TYPE_LABEL, evaluateWatch, type WatchEvaluation } from '../domain
 import { sum } from '../domain/money';
 import type { WatchAlertType, WatchItem } from '../domain/types';
 import { CurrencyInput, KpiCard, PageHeader, QuoteAge, TickerInput, confirmDelete, notifyError, notifyOk } from '../ui/components';
+import { ApiQuotaSection } from '../ui/ApiQuota';
 import { DataTable } from '../ui/DataTable';
 import { AnalysisModal, VerdictBadge, analysisFor } from './IntrinsicAnalysis';
 import { fmtPct, fmtPrice, fmtQty } from '../ui/format';
@@ -113,6 +114,9 @@ export function WatchlistPage() {
         <KpiCard label="Sin cotización" value={rows.filter((r) => r.ev.state === 'NO_PRICE').length} />
         <KpiCard label="En portfolio" value={rows.filter((r) => held.has(r.w.ticker)).length} />
       </SimpleGrid>
+      <Box mb="md">
+        <ApiQuotaSection />
+      </Box>
       <DataTable
         rows={rows}
         rowKey={(r) => r.w.id}

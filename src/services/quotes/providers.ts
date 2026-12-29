@@ -32,6 +32,8 @@ export interface QuoteProvider {
   perMinute: number;
   /** Límite diario del plan gratuito (informativo, null si no tiene). */
   perDay: number | null;
+  /** Cómo se reinicia el límite diario (ver quota.ts). Sin definir si no hay límite diario. */
+  dailyReset?: 'utc-day' | 'rolling-24h';
   notes: string;
   fetchQuote(symbol: string, apiKey: string, signal?: AbortSignal): Promise<ProviderQuote>;
 }
@@ -93,6 +95,8 @@ const twelvedata: QuoteProvider = {
   website: 'https://twelvedata.com/register',
   perMinute: 8,
   perDay: 800,
+  // Documentado: https://twelvedata.com/docs/advanced/api-usage
+  dailyReset: 'utc-day',
   notes: 'Plan gratuito: 8 créditos/min y 800/día (1 crédito por símbolo). Cobertura global e informa la moneda. Permite CORS.',
   async fetchQuote(symbol, key, signal) {
     const { body } = await getJson(`https://api.twelvedata.com/quote?symbol=${enc(symbol)}&apikey=${enc(key)}`, signal);
@@ -123,6 +127,8 @@ const alphavantage: QuoteProvider = {
   website: 'https://www.alphavantage.co/support/#api-key',
   perMinute: 5,
   perDay: 25,
+  // Alpha Vantage no publica a qué hora reinicia.
+  dailyReset: 'rolling-24h',
   notes: 'Plan gratuito: 25 llamadas/día y 5/min. Útil solo como último recurso. Permite CORS.',
   async fetchQuote(symbol, key, signal) {
     const { body } = await getJson(`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${enc(symbol)}&apikey=${enc(key)}`, signal);
@@ -150,6 +156,8 @@ const fmp: QuoteProvider = {
   website: 'https://site.financialmodelingprep.com/register',
   perMinute: 10,
   perDay: 250,
+  // FMP informa "cada 24 horas", sin hora fija.
+  dailyReset: 'rolling-24h',
   notes: 'Plan gratuito: 250 llamadas/día, cobertura principalmente EE. UU. (endpoint /stable). Permite CORS.',
   async fetchQuote(symbol, key, signal) {
     const { status, body } = await getJson(`https://financialmodelingprep.com/stable/quote?symbol=${enc(symbol)}&apikey=${enc(key)}`, signal);

@@ -4,6 +4,7 @@ import { IconArrowDown, IconArrowUp, IconPlugConnected, IconTrash } from '@table
 import { useData } from '../app/DataContext';
 import { saveSettings } from '../db/repositories';
 import { PROVIDERS } from '../services/quotes/providers';
+import { providerQuota } from '../services/quotes/quota';
 import { dailyCalls, resetProviderCooldowns, testProvider } from '../services/quotes/quoteService';
 import { deleteFx, refreshFx, setManualFx } from '../services/fx/fxService';
 import { neededCurrencies } from '../hooks/useAppData';
@@ -52,6 +53,7 @@ function ProvidersSection() {
         {providers.map((p, i) => {
           const meta = PROVIDERS[p.id];
           const st = status[p.id];
+          const quota = providerQuota(p.id);
           return (
             <Card key={p.id} withBorder p="sm">
               <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -72,7 +74,7 @@ function ProvidersSection() {
                       {st && !st.ok && <Badge color="red" variant="light" size="sm">{st.message}</Badge>}
                       {st?.ok && <Badge color="teal" variant="light" size="sm">OK</Badge>}
                       <Badge color="gray" variant="outline" size="sm">
-                        hoy: {dailyCalls(p.id)} llamadas{meta.perDay ? ` / ${meta.perDay}` : ''}
+                        {quota ? `cupo usado: ${quota.used} / ${quota.limit}` : `hoy: ${dailyCalls(p.id)} llamadas`}
                       </Badge>
                     </Group>
                     <Text size="xs" c="dimmed" maw={560}>

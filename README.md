@@ -53,6 +53,7 @@ Publicada en **https://alexevh.github.io/investment-tracker/** mediante GitHub A
 **Limitaciones conocidas:**
 
 - **Claves visibles en el navegador:** las API keys quedan en IndexedDB y cualquiera con acceso al perfil del navegador puede leerlas. Usá claves gratuitas.
+- **Cupo diario:** la watchlist muestra las llamadas que quedan por proveedor y cuándo se reinician, en hora local. Twelve Data reinicia a la medianoche UTC. Alpha Vantage y FMP no publican un horario: se cuentan 24 h desde cada llamada, que es el plazo máximo. Solo cuenta lo consultado desde este navegador.
 - **Sin proxy a propósito:** Yahoo y Stooq bloquean llamadas desde el navegador (CORS). Usarlos requeriría un proxy, y este proyecto evita deliberadamente cualquier backend.
 - **Divisas de Frankfurter:** cubre las monedas del BCE. Para otras (ARS, UYU, …) cargá el tipo de cambio manualmente en Configuración.
 - **Fines de semana y feriados:** el dato de mercado es el del último cierre. La app lo muestra, pero no lo trata como error.

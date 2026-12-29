@@ -4,6 +4,7 @@ import { nowISO, todayISO } from '../../domain/dates';
 import type { AppSettings, Quote, QuoteProviderId } from '../../domain/types';
 import { useQuoteStatus } from '../../store/quoteStore';
 import { PROVIDERS, ProviderError, type QuoteProvider } from './providers';
+import { recordCall } from './quota';
 
 /**
  * Servicio de cotizaciones:
@@ -44,6 +45,7 @@ export async function acquireSlot(p: QuoteProvider, signal?: AbortSignal): Promi
 function bumpDaily(id: QuoteProviderId) {
   const key = `quota:${id}:${todayISO()}`;
   localStorage.setItem(key, String(Number(localStorage.getItem(key) ?? 0) + 1));
+  recordCall(id);
 }
 export const dailyCalls = (id: QuoteProviderId): number => Number(localStorage.getItem(`quota:${id}:${todayISO()}`) ?? 0);
 
