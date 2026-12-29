@@ -58,6 +58,21 @@ export function defaultScenario(q: QualityData, inputs: FundamentalsData, rps: n
   };
 }
 
+/** ¿El P/E y el P/FCF de salida se cargan por separado? */
+export const usesSeparateMultiples = (s: ScenarioInputs): boolean => s.separateMultiples ?? CASES.some((c) => s[c].pe !== s[c].pfcf);
+
+/** Une o separa los múltiplos; al unirlos, el P/E vale para ambos. */
+export function setSeparateMultiples(s: ScenarioInputs, separate: boolean): ScenarioInputs {
+  const join = (c: ScenarioCase): ScenarioCase => (separate ? c : { ...c, pfcf: c.pe });
+  return { ...s, separateMultiples: separate, low: join(s.low), mid: join(s.mid), high: join(s.high) };
+}
+
+/** Cambia un supuesto; con múltiplos unidos, el P/E arrastra al P/FCF. */
+export function setAssumption(s: ScenarioInputs, c: CaseId, key: keyof ScenarioCase, value: number): ScenarioInputs {
+  const shared = key === 'pe' && !usesSeparateMultiples(s);
+  return { ...s, [c]: { ...s[c], [key]: value, ...(shared ? { pfcf: value } : {}) } };
+}
+
 export function scenarioValue(rps: number | null, c: ScenarioCase, years: number, returnPct: number, price?: number | null): ScenarioResult {
   if (!rps || rps <= 0 || !(years >= 1) || !(returnPct > -100) || c.growthPct <= -100) return { byEarnings: null, byFcf: null, fcfFlows: null, fcfExit: null, value: null, upsidePct: null };
   // Ingresos por acción del año t, a valor de hoy.

@@ -213,6 +213,12 @@ export interface QualityData {
   /** Variación de las acciones en circulación en 5 años, en %. */
   sharesChange5yPct?: number;
   longTermDebt?: number;
+  revenueGrowth1y?: number;
+  profitMargin10y?: number;
+  roic10y?: number;
+  fcfMarginTtm?: number;
+  fcfMargin5y?: number;
+  fcfMargin10y?: number;
 }
 
 /** Supuestos de un escenario; crecimiento y márgenes en %. */
@@ -226,6 +232,8 @@ export interface ScenarioCase {
 export interface ScenarioInputs {
   years: number;
   returnPct: number;
+  /** P/E y P/FCF de salida distintos. Sin valor: separados solo si difieren. */
+  separateMultiples?: boolean;
   low: ScenarioCase;
   mid: ScenarioCase;
   high: ScenarioCase;

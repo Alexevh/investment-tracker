@@ -133,6 +133,9 @@ export function qualityFromStatements(s: { cashFlow?: Report; income?: Report; b
   const goodwillThen = sumQuarters(bal, 0, 21, () => 0) === undefined ? undefined : num(bal[20].goodwill);
   const goodwillChange = goodwillNow !== undefined && goodwillThen !== undefined ? goodwillNow - goodwillThen : undefined;
 
+  /** Total de `years` años sobre los ingresos del mismo período, en %. */
+  const margin = (rows: Report[], get: (r: Report) => number | undefined, years: number) => pctOf(sumQuarters(rows, 0, years * 4, get), sumQuarters(inc, 0, years * 4, revenue));
+
   return compact({
     netIncomeTtm: ttm(niRows, ni),
     netIncome5y: avg5(niRows, ni),
@@ -156,6 +159,12 @@ export function qualityFromStatements(s: { cashFlow?: Report; income?: Report; b
     fcf5yAgo: yearAgo5(cf, fcf),
     sharesOutstanding: shares[0] || undefined,
     sharesChange5yPct: sharesChange(),
+    revenueGrowth1y: growth(1),
+    profitMargin10y: margin(inc, ni, 10),
+    roic10y: pctOf(nopat(40), capital([0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40])),
+    fcfMarginTtm: margin(cf, fcf, 1),
+    fcfMargin5y: margin(cf, fcf, 5),
+    fcfMargin10y: margin(cf, fcf, 10),
     longTermDebt: num(bal[0]?.longTermDebtNoncurrent) ?? num(bal[0]?.longTermDebt) ?? num(bal[0]?.shortLongTermDebtTotal),
   });
 }
@@ -163,10 +172,11 @@ export function qualityFromStatements(s: { cashFlow?: Report; income?: Report; b
 /** Métricas que se comparan entre sí: se toman siempre de una misma fuente. */
 const GROUPS: (keyof QualityData)[][] = [
   ['netIncomeTtm', 'netIncome5y', 'fcfTtm', 'fcf5y', 'dividendsTtm', 'dividends5y', 'netIncome5yAgo', 'fcf5yAgo'],
-  ['profitMarginTtm', 'profitMargin5y'],
+  ['profitMarginTtm', 'profitMargin5y', 'profitMargin10y'],
   ['grossMarginTtm', 'grossMargin5y'],
-  ['roicTtm', 'roic5y'],
-  ['revenueGrowth3y', 'revenueGrowth5y', 'revenueGrowth10y'],
+  ['roicTtm', 'roic5y', 'roic10y'],
+  ['revenueGrowth1y', 'revenueGrowth3y', 'revenueGrowth5y', 'revenueGrowth10y'],
+  ['fcfMarginTtm', 'fcfMargin5y', 'fcfMargin10y'],
   ['goodwillChangePct'],
   ['revenueTtm', 'revenue5y', 'sharesOutstanding', 'sharesChange5yPct', 'longTermDebt'],
 ];

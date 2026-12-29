@@ -76,6 +76,7 @@ const finnhub: FundamentalsFetcher = async (symbol, key, { price, signal }) => {
     ['grossMargin5y', 'grossMargin5Y'],
     ['roicTtm', 'roiTTM'],
     ['roic5y', 'roi5Y'],
+    ['revenueGrowth1y', 'revenueGrowthTTMYoy'],
     ['revenueGrowth3y', 'revenueGrowth3Y'],
     ['revenueGrowth5y', 'revenueGrowth5Y'],
   ];

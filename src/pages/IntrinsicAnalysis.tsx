@@ -326,6 +326,7 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
           <>
             <PillarsSection quality={quality} price={quote?.price} currency={currencies} />
             <ScenarioSection
+              quality={quality}
               rps={rps}
               scenario={scenario ?? defaultScenario(quality, inputs, rps, assume)}
               custom={scenario !== undefined}

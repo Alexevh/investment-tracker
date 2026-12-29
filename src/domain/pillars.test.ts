@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fundamentalsSchema } from '../services/backup/backupSchema';
 import { evaluatePillars, pillarScore } from './pillars';
 import { qualityFromStatements } from './quality';
-import { defaultScenario, revenuePerShare, scenarioValue } from './scenarios';
+import { defaultScenario, revenuePerShare, scenarioValue, setAssumption, setSeparateMultiples, usesSeparateMultiples } from './scenarios';
 import { DEFAULT_VALUATION as A, type QualityData } from './types';
 
 const good: QualityData = { netIncome5y: 100, netIncomeTtm: 120, netIncome5yAgo: 80, fcf5y: 100, fcfTtm: 120, fcf5yAgo: 80, roic5y: 15, revenueGrowth5y: 6, sharesChange5yPct: -3, sharesOutstanding: 10, longTermDebt: 200 };
@@ -78,6 +78,28 @@ describe('valor por escenarios', () => {
       }
       expect(s.high.growthPct).toBeLessThanOrEqual(A.maxGrowthPct);
     }
+  });
+
+  it('múltiplos: unidos comparten valor, separados no, y unir toma el P/E', () => {
+    const s = defaultScenario({}, {}, 100, A);
+    expect(usesSeparateMultiples(s)).toBe(false);
+    expect(setAssumption(s, 'mid', 'pe', 18).mid).toMatchObject({ pe: 18, pfcf: 18 });
+    const sep = setAssumption(setSeparateMultiples(s, true), 'mid', 'pe', 18);
+    expect(sep.mid).toMatchObject({ pe: 18, pfcf: 16 });
+    expect(setSeparateMultiples(sep, false).mid.pfcf).toBe(18);
+    // guardado antes de que existiera la opción, con valores distintos: se respeta
+    expect(usesSeparateMultiples({ ...sep, separateMultiples: undefined })).toBe(true);
+  });
+
+  it('histórico a 1, 5 y 10 años', () => {
+    const rows = (n: number, make: (i: number) => object) => ({ quarterlyReports: Array.from({ length: n }, (_, i) => ({ fiscalDateEnding: new Date(Date.UTC(2026, 9 - 3 * i, 0)).toISOString().slice(0, 10), ...make(i) })) });
+    const q = qualityFromStatements({
+      income: rows(44, (i) => ({ totalRevenue: '100', netIncome: i < 4 ? '30' : '10', operatingIncome: '20', incomeBeforeTax: '20', incomeTaxExpense: '5' })),
+      cashFlow: rows(40, (i) => ({ operatingCashflow: i < 20 ? '25' : '15', capitalExpenditures: '5' })),
+      balance: rows(41, () => ({ totalShareholderEquity: '300', shortLongTermDebtTotal: '100' })),
+    });
+    expect(q).toMatchObject({ revenueGrowth1y: 0, profitMarginTtm: 30, profitMargin5y: expect.closeTo(14, 6), profitMargin10y: expect.closeTo(12, 6), fcfMarginTtm: 20, fcfMargin5y: 20, fcfMargin10y: 15 });
+    expect(q.roic10y).toBeCloseTo(15, 6);
   });
 
   it('el backup conserva los escenarios', () => {

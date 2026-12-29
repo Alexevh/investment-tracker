@@ -185,9 +185,15 @@ const qualityData = z.object({
   sharesOutstanding: opt(num),
   sharesChange5yPct: opt(num),
   longTermDebt: opt(num),
+  revenueGrowth1y: opt(num),
+  profitMargin10y: opt(num),
+  roic10y: opt(num),
+  fcfMarginTtm: opt(num),
+  fcfMargin5y: opt(num),
+  fcfMargin10y: opt(num),
 });
 const scenarioCase = z.object({ growthPct: num, netMarginPct: num, fcfMarginPct: num, pe: num, pfcf: num });
-const scenarioSchema = z.object({ years: num, returnPct: num, low: scenarioCase, mid: scenarioCase, high: scenarioCase });
+const scenarioSchema = z.object({ years: num, returnPct: num, separateMultiples: opt(z.boolean()), low: scenarioCase, mid: scenarioCase, high: scenarioCase });
 export const fundamentalsSchema = z.object({
   ticker: z.string().min(1),
   fetched: fundamentalsData,
