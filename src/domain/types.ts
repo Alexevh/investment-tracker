@@ -333,6 +333,12 @@ export interface ProviderConfig {
   apiKey: string;
 }
 
+/** Meta anual de ingresos, en la moneda en que se definió. */
+export interface IncomeGoal {
+  amount: number;
+  currency: Currency;
+}
+
 export interface AppSettings {
   reportingCurrency: Currency;
   providers: ProviderConfig[];
@@ -350,6 +356,8 @@ export interface AppSettings {
   settingsRev?: number;
   /** Supuestos del análisis de valor intrínseco (watchlist). */
   valuation?: ValuationAssumptions;
+  /** Metas de ingresos por año (dividendos y primas netas). */
+  incomeGoals?: Record<string, IncomeGoal>;
 }
 
 export const SETTINGS_REV = 2;

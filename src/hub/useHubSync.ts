@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { todayISO } from '../domain/dates';
 import type { AppData } from '../hooks/useAppData';
 import { downloadBackup, publishBackupToHub } from '../services/backup/backupService';
 import { offerHubBackup, scheduleHubSync } from './hub-client';
@@ -8,8 +9,8 @@ import { HUB_APP_ID, hubSummary } from './summary';
 export function useHubSync(data: AppData, positions: number): void {
   const watchlist = data.watchlist.length;
   useEffect(() => {
-    scheduleHubSync(() => hubSummary(data.ledger, { positions, watchlist }));
-  }, [data.ledger, positions, watchlist]);
+    scheduleHubSync(() => hubSummary(data.ledger, { positions, watchlist }, { goals: data.settings.incomeGoals, fx: data.fx, today: todayISO() }));
+  }, [data.ledger, data.settings.incomeGoals, data.fx, positions, watchlist]);
 
   useEffect(() => {
     publishBackupToHub(localStorage.getItem('lastBackupAt'));

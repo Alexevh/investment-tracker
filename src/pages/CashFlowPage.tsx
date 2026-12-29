@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Chip, Grid, Group, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Table, Text } from '@mantine/core';
+import { Chip, Grid, Group, MultiSelect, NumberInput, Progress, SegmentedControl, Select, SimpleGrid, Stack, Table, Text } from '@mantine/core';
 import { useData } from '../app/DataContext';
 import { useAccountFilter } from '../hooks/useAppData';
 import { filterIncome, incomeItems, monthlyByCurrency, totalsByCurrency, totalsInReporting, type IncomeItem, type IncomeKind } from '../domain/income';
+import { saveSettings } from '../db/repositories';
+import { incomeGoalFor, incomeGoalProgress } from '../domain/incomeGoal';
 import { D, toNum } from '../domain/money';
 import { describeRate } from '../domain/fx';
-import { currentPeriod, monthNameEs, parsePeriod, periodEnd, periodLabel, periodRange, periodShortLabel, periodStart } from '../domain/dates';
+import { currentPeriod, monthNameEs, parsePeriod, periodEnd, periodLabel, periodRange, periodShortLabel, periodStart, todayISO } from '../domain/dates';
 import type { IncomeTotals } from '../domain/types';
 import { KpiCard, PageHeader, SectionCard, Warn, accountOptions } from '../ui/components';
 import { ShareBar, StackedBars } from '../ui/charts';
-import { fmtMoney, pnlColor } from '../ui/format';
+import { fmtDate, fmtMoney, pnlColor } from '../ui/format';
 import { toSlices } from '../domain/valuation';
 
 type Mode = 'reporting' | 'original';
@@ -59,6 +61,51 @@ function IncomeTable({ rows, currency, totalLabel }: { rows: { label: string; t:
         </Table.Tr>
       </Table.Tfoot>
     </Table>
+  );
+}
+
+/** Meta del año: siempre sobre todas las cuentas, sin importar los filtros. */
+function IncomeGoalCard({ year, items }: { year: number; items: IncomeItem[] }) {
+  const { settings, fx } = useData();
+  const rc = settings.reportingCurrency;
+  const goal = incomeGoalFor(settings.incomeGoals, year);
+  const [draft, setDraft] = useState<number | string>(goal?.amount ?? '');
+  const { net, target, metOn } = incomeGoalProgress(items, settings.incomeGoals, year, fx, todayISO());
+  const currency = goal?.currency ?? rc;
+  const save = () => {
+    const amount = Math.max(0, Number(draft) || 0);
+    if (amount !== (goal?.amount ?? 0)) void saveSettings({ incomeGoals: { ...settings.incomeGoals, [year]: { amount, currency } } });
+  };
+  const percent = target ? Math.max(0, Math.floor(toNum(D(net).div(target).times(100)))) : 0;
+  return (
+    <SectionCard title={`Meta de ingresos ${year}`} description="Dividendos y primas, netos de recompras y comisiones. Todas las cuentas, sin filtros.">
+      <Grid align="flex-end">
+        <Grid.Col span={{ base: 12, sm: 4 }}>
+          <NumberInput label={`Meta del año (${currency})`} placeholder="Sin meta" min={0} decimalScale={2} thousandSeparator="." decimalSeparator="," value={draft} onChange={setDraft} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, sm: 8 }}>
+          {goal && target === null ? (
+            <Warn>Sin tipo de cambio para {goal.currency}: no se puede medir el avance.</Warn>
+          ) : target ? (
+            <>
+              <Group justify="space-between" mb={6}>
+                <Text size="sm">
+                  {fmtMoney(net, rc)} de {fmtMoney(target, rc)}
+                </Text>
+                <Text size="sm" fw={600} c={metOn ? 'teal' : undefined}>
+                  {metOn ? `Cumplida el ${fmtDate(metOn)}` : `${percent} %`}
+                </Text>
+              </Group>
+              <Progress value={Math.min(100, percent)} color={metOn ? 'teal' : undefined} aria-label={`Avance de la meta de ingresos ${year}`} />
+            </>
+          ) : (
+            <Text size="sm" c="dimmed">
+              Definí cuánto querés cobrar en el año. Los años siguientes parten de la misma meta, y cada enero el avance empieza de cero.
+            </Text>
+          )}
+        </Grid.Col>
+      </Grid>
+    </SectionCard>
   );
 }
 
@@ -117,6 +164,9 @@ export function CashFlowPage() {
   return (
     <>
       <PageHeader title="Cash Flow" description="Ingresos generados por las inversiones: dividendos netos y primas de opciones, agrupados por mes y año." />
+      <Stack mb="md">
+        <IncomeGoalCard key={year} year={Number(year === 'all' ? cur.slice(0, 4) : year)} items={all} />
+      </Stack>
       <SectionCard title="Filtros">
         <Grid align="flex-end">
           <Grid.Col span={{ base: 12, sm: 2 }}>

@@ -68,6 +68,7 @@ src/
     ledger.ts      Derivación de posiciones (costo promedio ponderado) y efectivo
     options.ts     Prima, capital comprometido, retornos, días, break-even
     income.ts      Ingresos (dividendos/primas/costos) por mes, año y moneda
+    incomeGoal.ts  Meta anual de ingresos y su avance
     valuation.ts   Valuación consolidada con FX, distribución
     fx.ts          Conversión a moneda de reporte (nunca asume 1:1)
     snapshots.ts   Construcción de snapshots mensuales
@@ -97,6 +98,7 @@ Stack: React 19, TypeScript, Vite, Mantine 8, Recharts 3, Zustand, Dexie 4, Zod 
 - **Precio medio:** costo promedio ponderado. Las comisiones de compra se suman al costo. Las ventas generan ganancia realizada y el precio medio no cambia.
 - **Capital invertido, valor de mercado y efectivo** se muestran por separado. Lo mismo con la ganancia realizada (ventas) frente a la no realizada (cotización), y con los ingresos cobrados (dividendos/primas) frente a las ganancias.
 - **Opciones:** la prima entra al efectivo al abrir. Mientras la opción está abierta se muestra como *cobrada, no realizada*. El resultado neto (prima − recompra − comisiones) solo existe cuando la operación finaliza. Al marcar una opción como **asignada** se genera automáticamente la compra (CSP) o la venta (CC) de las acciones al strike, vinculada a la opción. Si cambia el estado, esa operación se elimina.
+- **Meta anual de ingresos** (en *Cash Flow*): dividendos más primas, netos de recompras y comisiones, de todas las cuentas. Cada enero el avance empieza de cero y la meta se hereda del año anterior hasta que se cambie. Si se define, [Personal Hub](https://alexevh.github.io/personal-hub/) recibe el aviso de que se cumplió, sin importes.
 - **Monedas:** el efectivo se lleva por cuenta y por moneda. Los totales consolidados usan la moneda de reporte con el tipo de cambio mostrado. Si falta un tipo de cambio, el importe se excluye y se señala: nunca se suma como equivalente.
 - **Precisión:** la aritmética usa `decimal.js` y se redondea solo al mostrar.
 
