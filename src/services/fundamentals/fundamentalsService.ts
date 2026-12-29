@@ -1,7 +1,8 @@
 import { db } from '../../db/db';
-import { getSettings, normTicker, saveFetchedFundamentals } from '../../db/repositories';
+import { getSettings, normTicker, saveFetchedFundamentals, saveStatements } from '../../db/repositories';
 import { cagrPct } from '../../domain/intrinsic';
-import type { Fundamentals, FundamentalsData, FundamentalsField, QuoteProviderId } from '../../domain/types';
+import { qualityFromStatements } from '../../domain/quality';
+import type { Fundamentals, FundamentalsData, FundamentalsField, QualityData, QuoteProviderId } from '../../domain/types';
 import { PROVIDERS, ProviderError, getJson, num } from '../quotes/providers';
 import { acquireSlot } from '../quotes/quoteService';
 
@@ -20,6 +21,7 @@ const CORE: FundamentalsField[] = ['eps', 'bookValuePerShare', 'fcfPerShare', 'g
 interface Partial_ {
   data: FundamentalsData;
   sources: Partial<Record<FundamentalsField, string>>;
+  quality?: QualityData;
   currency?: string;
   /** Clasificación como REIT según el proveedor (undefined si no la informa). */
   isReit?: boolean;
@@ -64,6 +66,22 @@ const finnhub: FundamentalsFetcher = async (symbol, key, { price, signal }) => {
   else if (price) {
     const pfcf = pick(m, ['pfcfShareTTM', 'pfcfShareAnnual']);
     if (pfcf && pfcf.v > 0) set('fcfPerShare', { v: price / pfcf.v, k: pfcf.k }, `precio / ${pfcf.k}`);
+  }
+  // Ratios de calidad: vienen en la misma respuesta. El "ROI" de Finnhub es el retorno sobre el capital invertido.
+  out.quality = {};
+  const QUALITY: [keyof QualityData, string][] = [
+    ['profitMarginTtm', 'netProfitMarginTTM'],
+    ['profitMargin5y', 'netProfitMargin5Y'],
+    ['grossMarginTtm', 'grossMarginTTM'],
+    ['grossMargin5y', 'grossMargin5Y'],
+    ['roicTtm', 'roiTTM'],
+    ['roic5y', 'roi5Y'],
+    ['revenueGrowth3y', 'revenueGrowth3Y'],
+    ['revenueGrowth5y', 'revenueGrowth5Y'],
+  ];
+  for (const [k, name] of QUALITY) {
+    const v = num(m[name]);
+    if (v !== undefined) out.quality[k] = v;
   }
   // Industria (para detectar REITs): una llamada más, barata en el plan gratuito.
   try {
@@ -110,6 +128,7 @@ const alphavantage: FundamentalsFetcher = async (symbol, key, { signal }) => {
   try {
     await acquireSlot(p, signal);
     const cf = await avCall('CASH_FLOW', symbol, key, signal);
+    out.quality = qualityFromStatements({ cashFlow: cf });
     const last = (cf.annualReports as Record<string, string>[] | undefined)?.[0];
     const ocf = num(last?.operatingCashflow);
     const capex = num(last?.capitalExpenditures);
@@ -191,6 +210,7 @@ async function doRefresh(ticker: string, { force, signal }: { force?: boolean; s
           merged.sources[f] = r.sources[f];
         }
       }
+      merged.quality = { ...r.quality, ...merged.quality };
       merged.currency ??= r.currency;
       // Alpha Vantage distingue REITs de otras inmobiliarias: su clasificación prevalece.
       if (r.isReit !== undefined && (merged.isReit === undefined || c.id === 'alphavantage')) {
@@ -207,4 +227,34 @@ async function doRefresh(ticker: string, { force, signal }: { force?: boolean; s
     ...merged,
     error: got ? (errors.length && CORE.some((f) => merged.data[f] === undefined) ? errors.join(' · ') : undefined) : errors.join(' · ') || 'Sin datos',
   });
+}
+
+/** Proveedor de los estados contables completos y llamadas que consume cada consulta. */
+export const STATEMENTS_PROVIDER: QuoteProviderId = 'alphavantage';
+export const STATEMENTS_CALLS = 3;
+
+/**
+ * Consulta los estados contables y calcula las métricas de calidad. Es a demanda porque consume
+ * 3 de las 25 llamadas diarias del plan gratuito. `gapMs` separa las llamadas (máximo 1 por segundo).
+ * Si falla una de las tres no se guarda nada: se conserva lo anterior.
+ */
+export async function refreshStatements(ticker: string, { gapMs = 1200, signal }: { gapMs?: number; signal?: AbortSignal } = {}): Promise<Fundamentals> {
+  const t = normTicker(ticker);
+  const [settings, inst] = await Promise.all([getSettings(), db.instruments.get(t)]);
+  const key = settings.providers.find((c) => c.id === STATEMENTS_PROVIDER && c.enabled)?.apiKey.trim();
+  if (!key) throw new Error('Configurá una API key de Alpha Vantage para obtener los estados contables.');
+  const symbol = inst?.quoteSymbol || t;
+  const call = async (fn: string) => {
+    await acquireSlot(PROVIDERS[STATEMENTS_PROVIDER], signal);
+    return avCall(fn, symbol, key, signal);
+  };
+  const gap = () => new Promise((r) => setTimeout(r, gapMs));
+  const income = await call('INCOME_STATEMENT');
+  await gap();
+  const balance = await call('BALANCE_SHEET');
+  await gap();
+  const cashFlow = await call('CASH_FLOW');
+  const data = qualityFromStatements({ income, balance, cashFlow });
+  if (!Object.keys(data).length) throw new Error(`Alpha Vantage no tiene estados trimestrales suficientes para ${t}`);
+  return saveStatements(t, data);
 }

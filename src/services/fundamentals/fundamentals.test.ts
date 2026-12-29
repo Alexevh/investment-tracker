@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../db/db';
 import { mergeSettings, saveFundamentalOverrides } from '../../db/repositories';
 import { effectiveFundamentals } from '../../domain/intrinsic';
-import { refreshFundamentals } from './fundamentalsService';
+import { refreshFundamentals, refreshStatements } from './fundamentalsService';
 import { resetRateLimiter } from '../quotes/quoteService';
 
 const store = new Map<string, string>();
@@ -101,5 +101,35 @@ describe('REITs', () => {
     const again = await refreshFundamentals('O', { force: true });
     expect(again?.isReit).toBe(true);
     expect(again?.isReitOverride).toBe(false);
+  });
+});
+
+describe('estados contables (a demanda)', () => {
+  const q = (make: object) => ({ quarterlyReports: Array.from({ length: 20 }, (_, i) => ({ fiscalDateEnding: new Date(Date.UTC(2026, 9 - 3 * i, 0)).toISOString().slice(0, 10), ...make })) });
+
+  it('guarda las métricas, y ni una actualización ni las correcciones las borran', async () => {
+    responses['function=INCOME_STATEMENT'] = q({ totalRevenue: '100', netIncome: '10', grossProfit: '50' });
+    responses['function=BALANCE_SHEET'] = q({ totalShareholderEquity: '100' });
+    await settings([{ id: 'alphavantage', enabled: true, apiKey: 'k' }]);
+    const f = await refreshStatements('ibm', { gapMs: 0 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(f.statements?.data).toMatchObject({ profitMarginTtm: 10, grossMargin5y: 50, netIncomeTtm: 40 });
+    resetRateLimiter();
+    await refreshFundamentals('IBM', { force: true });
+    const after = await saveFundamentalOverrides('IBM', { eps: 1 });
+    expect(after.statements).toEqual(f.statements);
+    expect(after.fetched.eps).toBe(11.72);
+  });
+
+  it('sin clave de Alpha Vantage avisa y no consulta; si una llamada falla conserva lo anterior', async () => {
+    await settings([{ id: 'finnhub', enabled: true, apiKey: 'k' }]);
+    await expect(refreshStatements('IBM', { gapMs: 0 })).rejects.toThrow(/Alpha Vantage/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await settings([{ id: 'alphavantage', enabled: true, apiKey: 'k' }]);
+    const ok = await refreshStatements('IBM', { gapMs: 0 });
+    resetRateLimiter();
+    responses['function=BALANCE_SHEET'] = { Information: 'rate limit' };
+    await expect(refreshStatements('IBM', { gapMs: 0 })).rejects.toThrow('rate limit');
+    expect((await db.fundamentals.get('IBM'))?.statements).toEqual(ok.statements);
   });
 });

@@ -161,6 +161,24 @@ const fundamentalsData = z.object({
   ffoPerShare: opt(num),
   affoPerShare: opt(num),
 });
+const qualityData = z.object({
+  netIncomeTtm: opt(num),
+  netIncome5y: opt(num),
+  fcfTtm: opt(num),
+  fcf5y: opt(num),
+  dividendsTtm: opt(num),
+  dividends5y: opt(num),
+  profitMarginTtm: opt(num),
+  profitMargin5y: opt(num),
+  grossMarginTtm: opt(num),
+  grossMargin5y: opt(num),
+  roicTtm: opt(num),
+  roic5y: opt(num),
+  revenueGrowth3y: opt(num),
+  revenueGrowth5y: opt(num),
+  revenueGrowth10y: opt(num),
+  goodwillChangePct: opt(num),
+});
 export const fundamentalsSchema = z.object({
   ticker: z.string().min(1),
   fetched: fundamentalsData,
@@ -171,6 +189,8 @@ export const fundamentalsSchema = z.object({
   fetchedAt: opt(datetime),
   fetchError: opt(z.string()),
   overrides: fundamentalsData,
+  quality: opt(qualityData),
+  statements: opt(z.object({ data: qualityData, fetchedAt: datetime })),
   updatedAt: datetime,
 });
 const valuationSchema = z.object({

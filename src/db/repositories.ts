@@ -20,6 +20,7 @@ import {
   type ISODate,
   type Instrument,
   type OptionTrade,
+  type QualityData,
   type Quote,
   type Trade,
   type WatchItem,
@@ -480,30 +481,48 @@ export async function saveFundamentalOverrides(ticker: string, overrides: Fundam
   const o = cleanData(overrides);
   assert(o.growthPct === undefined || (o.growthPct > -50 && o.growthPct < 100), 'El crecimiento debe estar entre −50 % y 100 %');
   assert(o.dividendPerShare === undefined || o.dividendPerShare >= 0, 'El dividendo no puede ser negativo');
-  const cur = await db.fundamentals.get(t);
-  const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, ...cur, overrides: o, isReitOverride, updatedAt: nowISO() };
-  await db.fundamentals.put(row);
-  return row;
+  return db.transaction('rw', db.fundamentals, async () => {
+    const cur = await db.fundamentals.get(t);
+    const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, ...cur, overrides: o, isReitOverride, updatedAt: nowISO() };
+    await db.fundamentals.put(row);
+    return row;
+  });
+}
+
+/** Guarda las métricas calculadas con los estados contables, sin tocar el resto. */
+export async function saveStatements(ticker: string, data: QualityData): Promise<Fundamentals> {
+  const t = normTicker(ticker);
+  assert(t, 'Ticker obligatorio');
+  return db.transaction('rw', db.fundamentals, async () => {
+    const cur = await db.fundamentals.get(t);
+    const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, overrides: {}, ...cur, statements: { data, fetchedAt: nowISO() }, updatedAt: nowISO() };
+    await db.fundamentals.put(row);
+    return row;
+  });
 }
 
 /** Registra lo obtenido de los proveedores sin tocar las correcciones del usuario. */
-export async function saveFetchedFundamentals(ticker: string, r: { data: FundamentalsData; sources: Fundamentals['sources']; currency?: string; isReit?: boolean; reitSource?: string; error?: string }): Promise<Fundamentals> {
+export async function saveFetchedFundamentals(ticker: string, r: { data: FundamentalsData; sources: Fundamentals['sources']; quality?: QualityData; currency?: string; isReit?: boolean; reitSource?: string; error?: string }): Promise<Fundamentals> {
   const t = normTicker(ticker);
-  const cur = await db.fundamentals.get(t);
-  const hasData = Object.keys(cleanData(r.data)).length > 0;
-  const row: Fundamentals = {
-    ticker: t,
-    overrides: cur?.overrides ?? {},
-    // Si la consulta falla se conservan los datos anteriores.
-    fetched: hasData ? cleanData(r.data) : (cur?.fetched ?? {}),
-    sources: hasData ? { ...r.sources, ...(r.reitSource ? { isReit: r.reitSource } : {}) } : (cur?.sources ?? {}),
-    currency: hasData ? r.currency : cur?.currency,
-    isReit: r.isReit ?? cur?.isReit,
-    isReitOverride: cur?.isReitOverride,
-    fetchedAt: hasData ? nowISO() : cur?.fetchedAt,
-    fetchError: r.error,
-    updatedAt: nowISO(),
-  };
-  await db.fundamentals.put(row);
-  return row;
+  return db.transaction('rw', db.fundamentals, async () => {
+    const cur = await db.fundamentals.get(t);
+    const hasData = Object.keys(cleanData(r.data)).length > 0;
+    const row: Fundamentals = {
+      ticker: t,
+      overrides: cur?.overrides ?? {},
+      // Si la consulta falla se conservan los datos anteriores.
+      fetched: hasData ? cleanData(r.data) : (cur?.fetched ?? {}),
+      sources: hasData ? { ...r.sources, ...(r.reitSource ? { isReit: r.reitSource } : {}) } : (cur?.sources ?? {}),
+      currency: hasData ? r.currency : cur?.currency,
+      isReit: r.isReit ?? cur?.isReit,
+      isReitOverride: cur?.isReitOverride,
+      fetchedAt: hasData ? nowISO() : cur?.fetchedAt,
+      fetchError: r.error,
+      quality: r.quality && Object.keys(r.quality).length ? r.quality : cur?.quality,
+      statements: cur?.statements,
+      updatedAt: nowISO(),
+    };
+    await db.fundamentals.put(row);
+    return row;
+  });
 }

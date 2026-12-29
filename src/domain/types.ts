@@ -183,6 +183,29 @@ export interface FundamentalsData {
 
 export type FundamentalsField = keyof FundamentalsData;
 
+/** Métricas de calidad del negocio. Importes totales en la moneda del balance; márgenes, ROIC y crecimientos en %. */
+export interface QualityData {
+  netIncomeTtm?: number;
+  /** Promedio anual de los últimos 5 años (20 trimestres); igual para el resto de los campos `5y` de importes. */
+  netIncome5y?: number;
+  fcfTtm?: number;
+  fcf5y?: number;
+  dividendsTtm?: number;
+  dividends5y?: number;
+  profitMarginTtm?: number;
+  profitMargin5y?: number;
+  grossMarginTtm?: number;
+  grossMargin5y?: number;
+  roicTtm?: number;
+  roic5y?: number;
+  /** Crecimiento anual compuesto de los ingresos. */
+  revenueGrowth3y?: number;
+  revenueGrowth5y?: number;
+  revenueGrowth10y?: number;
+  /** Aumento del goodwill en 5 años, en % de los ingresos anuales: aproxima las adquisiciones. */
+  goodwillChangePct?: number;
+}
+
 /** Fundamentales de un ticker: lo obtenido del proveedor y las correcciones del usuario, por separado. */
 export interface Fundamentals {
   ticker: string;
@@ -199,6 +222,10 @@ export interface Fundamentals {
   fetchError?: string;
   /** Valores ingresados a mano; tienen prioridad sobre los obtenidos. */
   overrides: FundamentalsData;
+  /** Métricas de calidad obtenidas junto con los fundamentales (parciales). */
+  quality?: QualityData;
+  /** Métricas calculadas con los estados contables completos (se piden a demanda). */
+  statements?: { data: QualityData; fetchedAt: ISODateTime };
   updatedAt: ISODateTime;
 }
 

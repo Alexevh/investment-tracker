@@ -4,8 +4,9 @@ import { IconRefresh } from '@tabler/icons-react';
 import { useData } from '../app/DataContext';
 import { saveFundamentalOverrides, saveSettings, saveWatchItem } from '../db/repositories';
 import { analyzeIntrinsic, effectiveFundamentals, isReit, VERDICT_COLOR, VERDICT_LABEL, type IntrinsicAnalysis } from '../domain/intrinsic';
+import { effectiveQuality, qualityChecks, type CheckStatus } from '../domain/quality';
 import { DEFAULT_VALUATION, type FundamentalsData, type FundamentalsField, type ValuationAssumptions, type WatchItem } from '../domain/types';
-import { FUNDAMENTALS_PROVIDERS, refreshFundamentals } from '../services/fundamentals/fundamentalsService';
+import { FUNDAMENTALS_PROVIDERS, refreshFundamentals, refreshStatements, STATEMENTS_CALLS, STATEMENTS_PROVIDER } from '../services/fundamentals/fundamentalsService';
 import { refreshQuotes } from '../services/quotes/quoteService';
 import { PROVIDERS } from '../services/quotes/providers';
 import { KpiCard, Pnl, notifyError, notifyOk } from '../ui/components';
@@ -76,6 +77,79 @@ export function VerdictBadge({ an, currency, onClick }: { an: IntrinsicAnalysis 
         )}
       </Group>
     </Tooltip>
+  );
+}
+
+const CHECK_BADGE: Record<CheckStatus, { label: string; color: string }> = {
+  OK: { label: 'Bien', color: 'teal' },
+  WARN: { label: 'Revisar', color: 'orange' },
+  NO_DATA: { label: 'Sin datos', color: 'gray' },
+};
+
+/** Calidad del negocio: qué investigar antes de confiar en el precio objetivo (no lo modifica). */
+function QualitySection({ ticker, inputs, reit, busy }: { ticker: string; inputs: FundamentalsData; reit: boolean; busy: boolean }) {
+  const data = useData();
+  const f = data.fundamentals.get(ticker);
+  const [loading, setLoading] = useState(false);
+  const checks = qualityChecks(effectiveQuality(f), inputs, { reit });
+  const warnings = checks.filter((c) => c.status === 'WARN').length;
+  const known = checks.filter((c) => c.status !== 'NO_DATA').length;
+  const hasProvider = data.settings.providers.some((p) => p.id === STATEMENTS_PROVIDER && p.enabled && p.apiKey.trim());
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      await refreshStatements(ticker);
+      notifyOk('Estados contables actualizados');
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Stack gap="xs">
+      <Group justify="space-between">
+        <Group gap="xs">
+          <Text fw={600}>Calidad y alertas</Text>
+          {known > 0 && (
+            <Badge color={warnings ? 'orange' : 'teal'} variant="light" size="sm">
+              {warnings ? `${warnings} para revisar` : 'Sin alertas'} · {known} de {checks.length} con datos
+            </Badge>
+          )}
+        </Group>
+        <Button size="xs" variant="light" leftSection={<IconRefresh size={14} />} loading={loading} disabled={!hasProvider || busy} onClick={load}>
+          {f?.statements ? 'Actualizar' : 'Traer'} estados contables
+        </Button>
+      </Group>
+      <Text size="xs" c="dimmed">
+        No cambia el precio objetivo: señala qué conviene investigar. Los umbrales son orientativos y no se adaptan a bancos ni aseguradoras.{' '}
+        {hasProvider
+          ? `Traer los estados usa ${STATEMENTS_CALLS} de las 25 llamadas diarias gratuitas de Alpha Vantage y puede demorar hasta un minuto.`
+          : 'Para completar los datos hace falta una API key de Alpha Vantage.'}
+        {f?.statements && ` Estados obtenidos ${fmtDateTime(f.statements.fetchedAt)}.`}
+        {reit && ' En los REITs solo se muestran las métricas que la depreciación no distorsiona.'}
+      </Text>
+      <Table withTableBorder verticalSpacing="xs">
+        <Table.Tbody>
+          {checks.map((c) => (
+            <Table.Tr key={c.id}>
+              <Table.Td fw={600}>{c.name}</Table.Td>
+              <Table.Td>
+                <Badge color={CHECK_BADGE[c.status].color} variant="light" size="sm">
+                  {CHECK_BADGE[c.status].label}
+                </Badge>
+              </Table.Td>
+              <Table.Td>
+                <Text size="xs">{c.detail}</Text>
+                <Text size="xs" c="dimmed">{c.note}</Text>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Stack>
   );
 }
 
@@ -238,6 +312,8 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
             ))}
           </Table.Tbody>
         </Table>
+
+        <QualitySection ticker={ticker} inputs={inputs} reit={reit} busy={loading} />
 
         <Accordion variant="contained" multiple defaultValue={an.validModels < 4 ? ['inputs'] : []}>
           <Accordion.Item value="inputs">
