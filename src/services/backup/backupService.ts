@@ -3,6 +3,8 @@ import { getSettings, mergeSettings } from '../../db/repositories';
 import { validateTradeSequences } from '../../domain/ledger';
 import { nowISO } from '../../domain/dates';
 import type { AppSettings } from '../../domain/types';
+import { publishHubBackup } from '../../hub/hub-client';
+import { HUB_APP_ID } from '../../hub/summary';
 import { BACKUP_APP_ID, BACKUP_SCHEMA_VERSION, MIGRATIONS, backupSchema, type BackupFile } from './backupSchema';
 
 /**
@@ -47,7 +49,13 @@ export async function downloadBackup(opts: { includeApiKeys: boolean }): Promise
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   localStorage.setItem('lastBackupAt', backup.exportedAt);
+  publishBackupToHub(backup.exportedAt, name);
   return name;
+}
+
+/** Deja constancia del respaldo en Personal Hub (solo fecha y nombre; el archivo no pasa por ahí). */
+export function publishBackupToHub(at: string | null, fileName?: string): void {
+  if (at) void publishHubBackup(HUB_APP_ID, { id: at, date: at, format: BACKUP_APP_ID, formatVersion: String(BACKUP_SCHEMA_VERSION), fileName });
 }
 
 export interface ParseResult {

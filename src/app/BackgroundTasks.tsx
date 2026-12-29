@@ -6,16 +6,19 @@ import { refreshQuotes } from '../services/quotes/quoteService';
 import { refreshFx } from '../services/fx/fxService';
 import { maintainSnapshots } from '../services/snapshotService';
 import { evaluateWatch } from '../domain/watchlist';
+import { useHubSync } from '../hub/useHubSync';
 
 /**
  * Tareas que corren mientras la app está abierta:
  * - Refresco periódico de cotizaciones y tipos de cambio (solo con la pestaña visible).
  * - Mantenimiento de snapshots mensuales (cierre del mes anterior, actualización del actual).
+ * - Resumen de actividad para Personal Hub.
  * - Notificación visual cuando una alerta de la watchlist se dispara.
  */
 export function BackgroundTasks() {
   const data = useData();
   const valuation = useValuation(data, null);
+  useHubSync(data, valuation?.positions.length ?? 0);
   const tickers = useMemo(() => (valuation ? trackedTickers(data, valuation) : []), [data, valuation]);
   const currencies = useMemo(() => neededCurrencies(data), [data]);
   const tickersKey = tickers.join(',');
