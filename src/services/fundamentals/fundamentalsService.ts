@@ -215,8 +215,15 @@ async function doRefresh(ticker: string, { force, signal }: { force?: boolean; s
   const providers = settings.providers
     .filter((c) => c.enabled && c.apiKey.trim() && FETCHERS[c.id])
     .sort((a, b) => Number(b.id === 'finnhub') - Number(a.id === 'finnhub'));
-  // Un resultado que quedó incompleto por un error se reintenta, salvo que gaste el cupo de Alpha Vantage.
-  const retry = !!current?.fetchError && current.fetched.growthPct === undefined && providers[0]?.id === 'finnhub';
+  // Errores guardados cuando Alpha Vantage se consultaba aunque Finnhub hubiera respondido: se
+  // renuevan una vez. En los REITs no, porque ahí Alpha Vantage sí hace falta y gastaría su cupo.
+  const err = current?.fetchError ?? '';
+  const retry =
+    providers[0]?.id === 'finnhub' &&
+    err.includes('Alpha Vantage:') &&
+    !err.includes('Finnhub:') &&
+    !(current?.isReitOverride ?? current?.isReit) &&
+    Object.values(current?.sources ?? {}).some((s) => s?.startsWith('Finnhub'));
   if (!force && !retry && isFundamentalsFresh(current)) return current!;
   if (!providers.length) return null;
   const symbol = inst?.quoteSymbol || ticker;

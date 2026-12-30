@@ -107,12 +107,25 @@ describe('prioridad de Finnhub sobre Alpha Vantage', () => {
     withResponses({ [METRIC]: { metric: { epsTTM: 0.5, revenueGrowth5Y: 30 } } }, async () => {
       await both();
       // quedó incompleto hace un momento por el error de Alpha Vantage: se reintenta sin esperar 7 días
-      await db.fundamentals.put({ ticker: 'SOFI', fetched: { eps: 0.5 }, sources: {}, overrides: {}, fetchedAt: new Date().toISOString(), fetchError: 'premium', updatedAt: '' });
+      await db.fundamentals.put({ ticker: 'SOFI', fetched: { eps: 0.5 }, sources: { eps: 'Finnhub (epsTTM)' }, overrides: {}, fetchedAt: new Date().toISOString(), fetchError: 'Alpha Vantage: premium', updatedAt: '' });
       const f = await refreshFundamentals('SOFI');
       expect(f?.fetched).toEqual({ eps: 0.5, growthPct: 30 });
       expect(isRevenueGrowthProxy(f!)).toBe(true);
       expect(f?.fetchError).toBeUndefined();
       expect(avCalls()).toHaveLength(0);
+    }));
+
+  it('limpia el error viejo de Alpha Vantage aunque el crecimiento esté, y solo una vez', () =>
+    withResponses({ [METRIC]: { metric: { epsTTM: 0.22, epsGrowth5Y: -6.89 } } }, async () => {
+      await both();
+      await db.fundamentals.put({ ticker: 'PVL', fetched: { eps: 0.22, growthPct: -6.89 }, sources: { eps: 'Finnhub (epsTTM)' }, overrides: {}, isReit: false, fetchedAt: new Date().toISOString(), fetchError: 'Alpha Vantage: premium', updatedAt: '' });
+      const f = await refreshFundamentals('PVL');
+      expect(f?.fetchError).toBeUndefined();
+      expect(f?.fetched).toEqual({ eps: 0.22, growthPct: -6.89 });
+      expect(avCalls()).toHaveLength(0);
+      fetchMock.mockClear();
+      await refreshFundamentals('PVL');
+      expect(fetchMock).not.toHaveBeenCalled();
     }));
 
   it('en un REIT solo pide a Alpha Vantage lo necesario para el FFO', () =>
