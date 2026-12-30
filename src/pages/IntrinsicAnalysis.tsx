@@ -410,7 +410,7 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
         </Accordion>
 
         <Text size="xs" c="dimmed">
-          Estimaciones basadas en datos históricos y supuestos editables; no constituyen una recomendación de inversión. Graham y Lynch usan beneficios; los DCF usan flujo de caja libre.
+          Estimaciones basadas en datos históricos y supuestos editables; pueden fallar y no deben usarse para invertir. No constituyen una recomendación de inversión (<Anchor href="#/disclaimer" size="xs">aviso legal / legal disclaimer</Anchor>). Graham y Lynch usan beneficios; los DCF usan flujo de caja libre.
         </Text>
         <Group justify="space-between">
           {item ? (

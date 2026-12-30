@@ -2,6 +2,8 @@
 
 Aplicación web (SPA) para el seguimiento personal de inversiones: acciones en varios brokers y cuentas, opciones (Covered Calls y Cash Secured Puts), dividendos, cash flow, watchlist con alertas y snapshots mensuales.
 
+**Aviso / Disclaimer:** es una ayuda para el control y registro personal, no una herramienta de inversión. Las estimaciones pueden fallar y no deben usarse para invertir. / This is an aid for personal tracking and record-keeping, not an investment tool. Estimates may be wrong and must not be used to invest. Texto completo / full text: [aviso legal / legal disclaimer](https://alexevh.github.io/investment-tracker/#/disclaimer).
+
 **Privacidad:** no hay backend ni base de datos remota. Todo se guarda en el navegador (IndexedDB). Las únicas conexiones salientes son las consultas de cotizaciones, que envían solo el ticker y tu API key al proveedor que elijas, y las de tipos de cambio (Frankfurter, sin clave).
 
 ## Uso

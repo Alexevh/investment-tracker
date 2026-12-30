@@ -1,6 +1,6 @@
 import { Suspense, useMemo } from 'react';
 import { NavLink as RouterLink, Outlet, useLocation } from 'react-router-dom';
-import { ActionIcon, AppShell, Badge, Burger, Center, Group, Loader, NavLink, Select, Text, Tooltip, useMantineColorScheme, useComputedColorScheme } from '@mantine/core';
+import { ActionIcon, Anchor, AppShell, Badge, Burger, Center, Group, Loader, NavLink, Select, Text, Tooltip, useMantineColorScheme, useComputedColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import {
@@ -179,6 +179,13 @@ export function Layout() {
         >
           <Outlet />
         </Suspense>
+        <Text component="footer" size="xs" c="dimmed" mt="xl" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
+          Solo para control y registro personal. No es una herramienta de inversión; las estimaciones pueden fallar.{' '}
+          <span lang="en">For personal tracking and record-keeping only. Not an investment tool; estimates may be wrong.</span>{' '}
+          <Anchor component={RouterLink} to="/disclaimer" size="xs">
+            Aviso legal / Legal disclaimer
+          </Anchor>
+        </Text>
       </AppShell.Main>
     </AppShell>
   );

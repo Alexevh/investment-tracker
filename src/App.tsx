@@ -14,6 +14,7 @@ const CashFlowPage = page(() => import('./pages/CashFlowPage'), 'CashFlowPage');
 const WatchlistPage = page(() => import('./pages/WatchlistPage'), 'WatchlistPage');
 const HistoryPage = page(() => import('./pages/HistoryPage'), 'HistoryPage');
 const SettingsPage = page(() => import('./pages/SettingsPage'), 'SettingsPage');
+const DisclaimerPage = page(() => import('./pages/DisclaimerPage'), 'DisclaimerPage');
 
 /** HashRouter: funciona en cualquier hosting estático sin reglas de reescritura. */
 export function App() {
@@ -31,6 +32,7 @@ export function App() {
               <Route path="watchlist" element={<WatchlistPage />} />
               <Route path="history" element={<HistoryPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="disclaimer" element={<DisclaimerPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>
