@@ -18,8 +18,13 @@ export const DISCLAIMER: Record<DisclaimerLang, DisclaimerContent> = {
       'Esta aplicación es una ayuda para el control y registro personal. No es una herramienta de inversión ni ofrece asesoramiento. Sus estimaciones pueden fallar y no deben usarse para invertir dinero real.',
     sections: [
       {
-        title: '1. Finalidad',
+        title: '1. Finalidad y carácter personal',
         text: 'La aplicación sirve para registrar y consultar operaciones, saldos, dividendos y opciones que cargás vos. No ejecuta órdenes, no custodia fondos ni valores y no se conecta con tus brokers. No reemplaza los estados de cuenta oficiales: ante cualquier diferencia, valen los de tu broker o entidad financiera.',
+        items: [
+          'Es un proyecto personal, sin fines comerciales. Está accesible públicamente solo por el modo en que se aloja; no se ofrece ni se promociona como servicio.',
+          'No tiene ventas, suscripciones, publicidad ni registro de usuarios, y su autor no recibe los datos que se cargan.',
+          'Quien decida usarlo lo hace por su cuenta y sin que exista obligación de soporte, mantenimiento o continuidad.',
+        ],
       },
       {
         title: '2. No es asesoramiento',
@@ -87,8 +92,13 @@ export const DISCLAIMER: Record<DisclaimerLang, DisclaimerContent> = {
       'This application is an aid for personal tracking and record-keeping. It is not an investment tool and does not provide advice. Its estimates may be wrong and must not be used to invest real money.',
     sections: [
       {
-        title: '1. Purpose',
+        title: '1. Purpose and personal nature',
         text: 'The application lets you record and review trades, balances, dividends and options that you enter yourself. It does not execute orders, hold funds or securities, or connect to your brokers. It does not replace official account statements: if there is any discrepancy, those of your broker or financial institution prevail.',
+        items: [
+          'It is a personal, non-commercial project. It is publicly accessible only because of the way it is hosted; it is not offered or promoted as a service.',
+          'It has no sales, subscriptions, advertising or user registration, and its author does not receive the data entered.',
+          'Anyone who decides to use it does so on their own initiative, with no obligation of support, maintenance or continuity on the part of the author.',
+        ],
       },
       {
         title: '2. Not advice',
