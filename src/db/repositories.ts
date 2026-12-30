@@ -525,13 +525,14 @@ export async function saveFetchedFundamentals(ticker: string, r: { data: Fundame
   return db.transaction('rw', db.fundamentals, async () => {
     const cur = await db.fundamentals.get(t);
     const hasData = Object.keys(cleanData(r.data)).length > 0;
+    const keep = !hasData || !!r.error;
     const row: Fundamentals = {
       ticker: t,
       overrides: cur?.overrides ?? {},
-      // Si la consulta falla se conservan los datos anteriores.
-      fetched: hasData ? cleanData(r.data) : (cur?.fetched ?? {}),
-      sources: hasData ? { ...r.sources, ...(r.reitSource ? { isReit: r.reitSource } : {}) } : (cur?.sources ?? {}),
-      currency: hasData ? r.currency : cur?.currency,
+      // Si la consulta falla, en todo o en parte, se conservan los datos anteriores que no se pudieron renovar.
+      fetched: { ...(keep ? cur?.fetched : {}), ...cleanData(r.data) },
+      sources: { ...(keep ? cur?.sources : {}), ...(hasData ? { ...r.sources, ...(r.reitSource ? { isReit: r.reitSource } : {}) } : {}) },
+      currency: r.currency ?? (keep ? cur?.currency : undefined),
       isReit: r.isReit ?? cur?.isReit,
       isReitOverride: cur?.isReitOverride,
       fetchedAt: hasData ? nowISO() : cur?.fetchedAt,

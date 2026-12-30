@@ -9,7 +9,8 @@ import { acquireSlot } from '../quotes/quoteService';
 /**
  * Datos fundamentales para el análisis de valor intrínseco. Igual que las cotizaciones,
  * se consultan directo desde el navegador con la API key del usuario (solo se envía el ticker).
- * Se combinan proveedores: el primero que informa un dato gana y los siguientes completan lo que falte.
+ * Finnhub va siempre primero. Alpha Vantage (25 llamadas/día) solo se consulta si Finnhub no está
+ * configurado o falla, o para el FFO de los REITs, que Finnhub no informa.
  * Los fundamentales cambian con cada balance trimestral: se reconsultan como máximo cada 7 días.
  */
 
@@ -26,9 +27,15 @@ interface Partial_ {
   /** Clasificación como REIT según el proveedor (undefined si no la informa). */
   isReit?: boolean;
   reitSource?: string;
+  /** Fallas parciales: lo que sí se obtuvo se conserva. */
+  errors?: string[];
 }
 
-type FundamentalsFetcher = (symbol: string, key: string, ctx: { price?: number; signal?: AbortSignal }) => Promise<Partial_>;
+type FundamentalsFetcher = (symbol: string, key: string, ctx: { price?: number; signal?: AbortSignal; skipGrowth?: boolean }) => Promise<Partial_>;
+
+const REVENUE_PROXY = 'aproximado con ingresos';
+/** El crecimiento guardado es el de los ingresos porque no había del BPA. */
+export const isRevenueGrowthProxy = (f: Fundamentals | undefined): boolean => !!f?.sources?.growthPct?.includes(REVENUE_PROXY);
 
 const enc = encodeURIComponent;
 const pick = (m: Record<string, unknown>, keys: string[]): { v: number; k: string } | undefined => {
@@ -56,6 +63,11 @@ const finnhub: FundamentalsFetcher = async (symbol, key, { price, signal }) => {
   set('eps', pick(m, ['epsTTM', 'epsInclExtraItemsTTM', 'epsExclExtraItemsTTM', 'epsBasicExclExtraItemsTTM', 'epsAnnual']));
   set('bookValuePerShare', pick(m, ['bookValuePerShareQuarterly', 'bookValuePerShareAnnual']));
   set('growthPct', pick(m, ['epsGrowth5Y', 'epsGrowth3Y']));
+  if (out.data.growthPct === undefined) {
+    // Con pérdidas en el año base no hay crecimiento del BPA: se aproxima con el de los ingresos.
+    const rev = pick(m, ['revenueGrowth5Y', 'revenueGrowth3Y']);
+    if (rev) set('growthPct', rev, `${REVENUE_PROXY}: ${rev.k}`);
+  }
   set('dividendPerShare', pick(m, ['dividendPerShareTTM', 'dividendsPerShareTTM', 'dividendPerShareAnnual']));
   if (out.data.dividendPerShare === undefined && price) {
     const y = pick(m, ['currentDividendYieldTTM', 'dividendYieldIndicatedAnnual']);
@@ -108,9 +120,15 @@ async function avCall(fn: string, symbol: string, key: string, signal?: AbortSig
   return b;
 }
 
-const alphavantage: FundamentalsFetcher = async (symbol, key, { signal }) => {
+const alphavantage: FundamentalsFetcher = async (symbol, key, { signal, skipGrowth }) => {
   const p = PROVIDERS.alphavantage;
-  const out: Partial_ = { data: {}, sources: {} };
+  const errors: string[] = [];
+  const out: Partial_ = { data: {}, sources: {}, errors };
+  // Una llamada fallida (p. ej. endpoint premium) no descarta lo que trajeron las otras.
+  const partialFailure = (e: unknown) => {
+    if ((e as Error).name === 'AbortError') throw e;
+    if ((e as ProviderError).kind !== 'notfound') errors.push((e as Error).message);
+  };
   await acquireSlot(p, signal);
   const ov = await avCall('OVERVIEW', symbol, key, signal);
   out.currency = typeof ov.Currency === 'string' ? ov.Currency : undefined;
@@ -145,8 +163,9 @@ const alphavantage: FundamentalsFetcher = async (symbol, key, { signal }) => {
       out.sources.ffoPerShare = `Alpha Vantage, aproximado: (beneficio neto + depreciación) / acciones ${last.fiscalDateEnding?.slice(0, 4)}`;
     }
   } catch (e) {
-    if ((e as ProviderError).kind !== 'notfound') throw e;
+    partialFailure(e);
   }
+  if (skipGrowth) return out;
 
   try {
     await acquireSlot(p, signal);
@@ -163,7 +182,7 @@ const alphavantage: FundamentalsFetcher = async (symbol, key, { signal }) => {
       }
     }
   } catch (e) {
-    if ((e as ProviderError).kind !== 'notfound') throw e;
+    partialFailure(e);
   }
   return out;
 };
@@ -192,19 +211,24 @@ export function refreshFundamentals(ticker: string, opts: { force?: boolean; sig
 
 async function doRefresh(ticker: string, { force, signal }: { force?: boolean; signal?: AbortSignal }): Promise<Fundamentals | null> {
   const [settings, current, inst, quote] = await Promise.all([getSettings(), db.fundamentals.get(ticker), db.instruments.get(ticker), db.quotes.get(ticker)]);
-  if (!force && isFundamentalsFresh(current)) return current!;
-  const providers = settings.providers.filter((c) => c.enabled && c.apiKey.trim() && FETCHERS[c.id]);
+  const providers = settings.providers
+    .filter((c) => c.enabled && c.apiKey.trim() && FETCHERS[c.id])
+    .sort((a, b) => Number(b.id === 'finnhub') - Number(a.id === 'finnhub'));
+  // Un resultado que quedó incompleto por un error se reintenta, salvo que gaste el cupo de Alpha Vantage.
+  const retry = !!current?.fetchError && current.fetched.growthPct === undefined && providers[0]?.id === 'finnhub';
+  if (!force && !retry && isFundamentalsFresh(current)) return current!;
   if (!providers.length) return null;
   const symbol = inst?.quoteSymbol || ticker;
   const merged: Partial_ = { data: {}, sources: {} };
   const errors: string[] = [];
+  const missingFfo = () => (current?.isReitOverride ?? merged.isReit ?? false) && merged.data.ffoPerShare === undefined;
   for (const c of providers) {
-    const complete = (m: Partial_) => CORE.every((f) => m.data[f] !== undefined) && m.isReit !== undefined && (!m.isReit || m.data.ffoPerShare !== undefined);
-    if (complete(merged)) break;
+    if (Object.keys(merged.data).length && !missingFfo()) break;
     try {
       const p = PROVIDERS[c.id];
       if (c.id !== 'alphavantage') await acquireSlot(p, signal);
-      const r = await FETCHERS[c.id]!(symbol, c.apiKey.trim(), { price: quote?.price, signal });
+      const r = await FETCHERS[c.id]!(symbol, c.apiKey.trim(), { price: quote?.price, signal, skipGrowth: merged.data.growthPct !== undefined });
+      errors.push(...(r.errors ?? []).map((m) => `${p.label}: ${m}`));
       for (const f of FIELDS) {
         if (merged.data[f] === undefined && r.data[f] !== undefined) {
           merged.data[f] = r.data[f];
@@ -224,9 +248,10 @@ async function doRefresh(ticker: string, { force, signal }: { force?: boolean; s
     }
   }
   const got = Object.keys(merged.data).length > 0;
+  const incomplete = CORE.some((f) => merged.data[f] === undefined) || missingFfo();
   return saveFetchedFundamentals(ticker, {
     ...merged,
-    error: got ? (errors.length && CORE.some((f) => merged.data[f] === undefined) ? errors.join(' · ') : undefined) : errors.join(' · ') || 'Sin datos',
+    error: got ? (errors.length && incomplete ? errors.join(' · ') : undefined) : errors.join(' · ') || 'Sin datos',
   });
 }
 

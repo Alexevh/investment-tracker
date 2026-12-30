@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../db/db';
 import { mergeSettings, saveFundamentalOverrides, saveScenario } from '../../db/repositories';
 import { effectiveFundamentals } from '../../domain/intrinsic';
-import { refreshFundamentals, refreshStatements } from './fundamentalsService';
+import { isRevenueGrowthProxy, refreshFundamentals, refreshStatements } from './fundamentalsService';
 import { resetRateLimiter } from '../quotes/quoteService';
 
 const store = new Map<string, string>();
@@ -82,6 +82,58 @@ describe('datos fundamentales', () => {
     expect(await refreshFundamentals('IBM')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+describe('prioridad de Finnhub sobre Alpha Vantage', () => {
+  const PREMIUM = { Information: 'Thank you for using Alpha Vantage! This is a premium endpoint.' };
+  const both = () =>
+    settings([
+      { id: 'alphavantage', enabled: true, apiKey: 'k' },
+      { id: 'finnhub', enabled: true, apiKey: 'k' },
+    ]);
+  const avCalls = () => fetchMock.mock.calls.filter(([u]) => u.includes('alphavantage'));
+  const METRIC = 'finnhub.io/api/v1/stock/metric';
+  const withResponses = async (r: Record<string, unknown>, fn: () => Promise<void>) => {
+    const saved = { ...responses };
+    Object.assign(responses, r);
+    try {
+      await fn();
+    } finally {
+      Object.assign(responses, saved);
+    }
+  };
+
+  it('sin crecimiento del BPA ni dividendo usa el de ingresos y no consulta Alpha Vantage', () =>
+    withResponses({ [METRIC]: { metric: { epsTTM: 0.5, revenueGrowth5Y: 30 } } }, async () => {
+      await both();
+      // quedó incompleto hace un momento por el error de Alpha Vantage: se reintenta sin esperar 7 días
+      await db.fundamentals.put({ ticker: 'SOFI', fetched: { eps: 0.5 }, sources: {}, overrides: {}, fetchedAt: new Date().toISOString(), fetchError: 'premium', updatedAt: '' });
+      const f = await refreshFundamentals('SOFI');
+      expect(f?.fetched).toEqual({ eps: 0.5, growthPct: 30 });
+      expect(isRevenueGrowthProxy(f!)).toBe(true);
+      expect(f?.fetchError).toBeUndefined();
+      expect(avCalls()).toHaveLength(0);
+    }));
+
+  it('en un REIT solo pide a Alpha Vantage lo necesario para el FFO', () =>
+    withResponses({ 'finnhub.io/api/v1/stock/profile2': { finnhubIndustry: 'Real Estate' } }, async () => {
+      await both();
+      const f = await refreshFundamentals('O');
+      expect(f?.fetched.eps).toBe(6.5); // Finnhub
+      expect(f?.fetched.ffoPerShare).toBeGreaterThan(0);
+      expect(avCalls()).toHaveLength(2);
+    }));
+
+  it('si falla una llamada de Alpha Vantage conserva las otras y el dato anterior', () =>
+    withResponses({}, async () => {
+      await settings([{ id: 'alphavantage', enabled: true, apiKey: 'k' }]);
+      const before = await refreshFundamentals('IBM');
+      responses['function=EARNINGS'] = PREMIUM;
+      resetRateLimiter();
+      const f = await refreshFundamentals('IBM', { force: true });
+      expect(f?.fetched).toEqual(before?.fetched);
+      expect(f?.fetchError).toContain('premium');
+    }));
 });
 
 describe('REITs', () => {

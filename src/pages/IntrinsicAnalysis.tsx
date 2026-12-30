@@ -7,7 +7,7 @@ import { analyzeIntrinsic, effectiveFundamentals, isReit, VERDICT_COLOR, VERDICT
 import { effectiveQuality, qualityChecks, type CheckStatus } from '../domain/quality';
 import { defaultScenario, revenuePerShare } from '../domain/scenarios';
 import { DEFAULT_VALUATION, type FundamentalsData, type FundamentalsField, type ScenarioInputs, type ValuationAssumptions, type WatchItem } from '../domain/types';
-import { FUNDAMENTALS_PROVIDERS, refreshFundamentals, refreshStatements, STATEMENTS_CALLS, STATEMENTS_PROVIDER } from '../services/fundamentals/fundamentalsService';
+import { FUNDAMENTALS_PROVIDERS, isRevenueGrowthProxy, refreshFundamentals, refreshStatements, STATEMENTS_CALLS, STATEMENTS_PROVIDER } from '../services/fundamentals/fundamentalsService';
 import { refreshQuotes } from '../services/quotes/quoteService';
 import { PROVIDERS } from '../services/quotes/providers';
 import { KpiCard, Pnl, notifyError, notifyOk } from '../ui/components';
@@ -252,6 +252,11 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
             {f.fetchError}
           </Alert>
         )}
+        {isRevenueGrowthProxy(f) && fromInput(overrides.growthPct) === undefined && (
+          <Alert color="yellow" variant="light" title="Crecimiento aproximado con los ingresos">
+            Finnhub no informa crecimiento del beneficio por acción (suele pasar si hubo pérdidas). Se usa el de los ingresos ({fmtPct(f?.fetched.growthPct ?? 0)}, con tope de {fmtPct(assume.maxGrowthPct, { dp: 0 })}), que puede inflar el precio objetivo. Conviene cargar tu propia estimación abajo.
+          </Alert>
+        )}
         {currencyMismatch && (
           <Alert color="yellow" variant="light">
             El proveedor informa los fundamentales en {f?.currency} y la cotización está en {currency}. Revisá los datos antes de comparar.
@@ -374,7 +379,7 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
                   Actualizar desde proveedores
                 </Button>
                 <Text size="xs" c="dimmed">
-                  Proveedores: {FUNDAMENTALS_PROVIDERS.map((id) => PROVIDERS[id].label).join(', ')} (se reconsultan como máximo cada 7 días).
+                  Proveedores: {FUNDAMENTALS_PROVIDERS.map((id) => PROVIDERS[id].label).join(', ')} (se reconsultan como máximo cada 7 días). Alpha Vantage solo se usa si Finnhub falla o para el FFO de los REITs.
                 </Text>
               </Group>
             </Accordion.Panel>
