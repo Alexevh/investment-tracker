@@ -212,6 +212,16 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
       notifyError(e);
     }
   };
+  /** Guarda los supuestos de los escenarios si cambiaron; los sugeridos sin tocar no se guardan. */
+  const saveScenarioInputs = async (): Promise<boolean> => {
+    try {
+      if (dirtyScenario) await saveScenario(ticker, scenario);
+      return true;
+    } catch (e) {
+      notifyError(e);
+      return false;
+    }
+  };
   const applyAlert = async () => {
     if (!item || an.buyBelow === null) return;
     try {
@@ -337,6 +347,7 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
               custom={scenario !== undefined}
               onChange={setScenario}
               onReset={() => setScenario(undefined)}
+              onCalculate={saveScenarioInputs}
               price={quote?.price}
               currency={currency}
             />

@@ -1,4 +1,6 @@
-import { Anchor, Badge, Group, NumberInput, Stack, Switch, Table, Text } from '@mantine/core';
+import { useState } from 'react';
+import { Anchor, Badge, Button, Group, NumberInput, Stack, Switch, Table, Text } from '@mantine/core';
+import { IconCalculator } from '@tabler/icons-react';
 import { evaluatePillars, pillarScore, type PillarStatus } from '../domain/pillars';
 import { CASES, scenarioValue, setAssumption, setSeparateMultiples, usesSeparateMultiples, type CaseId } from '../domain/scenarios';
 import type { QualityData, ScenarioCase, ScenarioInputs } from '../domain/types';
@@ -75,8 +77,21 @@ const ROWS: { key: keyof ScenarioCase; label: string; suffix: string }[] = [
   { key: 'pfcf', label: 'P/FCF de salida', suffix: '×' },
 ];
 
-export function ScenarioSection({ quality, rps, scenario, custom, onChange, onReset, price, currency }: { quality: QualityData; rps: number | null; scenario: ScenarioInputs; custom: boolean; onChange: (s: ScenarioInputs) => void; onReset: () => void; price?: number; currency?: string }) {
-  const results = CASES.map((c) => ({ c, r: scenarioValue(rps, scenario[c], scenario.years, scenario.returnPct, price) }));
+/** Los resultados solo cambian al tocar "Calcular", que además guarda los supuestos (onCalculate devuelve false si no se pudo). */
+export function ScenarioSection({ quality, rps, scenario, custom, onChange, onReset, onCalculate, price, currency }: { quality: QualityData; rps: number | null; scenario: ScenarioInputs; custom: boolean; onChange: (s: ScenarioInputs) => void; onReset: () => void; onCalculate: () => Promise<boolean>; price?: number; currency?: string }) {
+  const [calculated, setCalculated] = useState<ScenarioInputs | null>(null);
+  const [saving, setSaving] = useState(false);
+  const results = calculated && CASES.map((c) => ({ c, r: scenarioValue(rps, calculated[c], calculated.years, calculated.returnPct, price) }));
+  const stale = calculated !== null && JSON.stringify(calculated) !== JSON.stringify(scenario);
+  const resultStyle = stale ? { opacity: 0.45 } : undefined;
+  const calculate = async () => {
+    setSaving(true);
+    try {
+      if (await onCalculate()) setCalculated(scenario);
+    } finally {
+      setSaving(false);
+    }
+  };
   const separate = usesSeparateMultiples(scenario);
   const rows = separate ? ROWS : ROWS.filter((r) => r.key !== 'pfcf').map((r) => (r.key === 'pe' ? { ...r, label: 'Múltiplo de salida (P/E y P/FCF)' } : r));
   const set = (v: number | string, apply: (n: number) => ScenarioInputs) => {
@@ -93,7 +108,7 @@ export function ScenarioSection({ quality, rps, scenario, custom, onChange, onRe
         )}
       </Group>
       <Text size="xs" c="dimmed">
-        Precio máximo a pagar hoy para obtener el retorno deseado. Por FCF: la caja generada cada año más la venta final al múltiplo de salida, a valor de hoy. Por ganancias: solo la venta final, porque parte de la ganancia se reinvierte para crecer; es más conservador. No contempla la deuda ni la caja actuales, ni cambios en la cantidad de acciones, y no modifica el precio objetivo. Los valores sugeridos salen de la historia: ajustalos.
+        Precio máximo a pagar hoy para obtener el retorno deseado. Por FCF: la caja generada cada año más la venta final al múltiplo de salida, a valor de hoy. Por ganancias: solo la venta final, porque parte de la ganancia se reinvierte para crecer; es más conservador. No contempla la deuda ni la caja actuales, ni cambios en la cantidad de acciones, y no modifica el precio objetivo. Los valores sugeridos salen de la historia: ajustalos y tocá Calcular. Tus supuestos quedan guardados para la próxima vez.
       </Text>
       {rps === null ? (
         <Text size="sm" c="dimmed">Faltan los ingresos por acción: traé los estados contables.</Text>
@@ -149,8 +164,18 @@ export function ScenarioSection({ quality, rps, scenario, custom, onChange, onRe
                     ))}
                   </Table.Tr>
                 ))}
-                {(['byEarnings', 'byFcf'] as const).map((k) => (
-                  <Table.Tr key={k}>
+                <Table.Tr>
+                  <Table.Td colSpan={7}>
+                    <Group gap="sm">
+                      <Button size="xs" leftSection={<IconCalculator size={14} />} loading={saving} onClick={calculate}>
+                        Calcular
+                      </Button>
+                      {stale && <Text size="xs" c="orange">Cambiaste los supuestos: abajo se ve el cálculo anterior.</Text>}
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+                {results && (['byEarnings', 'byFcf'] as const).map((k) => (
+                  <Table.Tr key={k} style={resultStyle}>
                     <Table.Td colSpan={4}>{k === 'byEarnings' ? 'Valor por ganancias' : 'Valor por FCF'}</Table.Td>
                     {results.map(({ c, r }) => (
                       <Table.Td key={c}>
@@ -162,7 +187,7 @@ export function ScenarioSection({ quality, rps, scenario, custom, onChange, onRe
                     ))}
                   </Table.Tr>
                 ))}
-                <Table.Tr>
+                {results && <Table.Tr style={resultStyle}>
                   <Table.Td colSpan={4} fw={600}>Valor promedio</Table.Td>
                   {results.map(({ c, r }) => (
                     <Table.Td key={c}>
@@ -170,7 +195,7 @@ export function ScenarioSection({ quality, rps, scenario, custom, onChange, onRe
                       {r.upsidePct !== null && <Text size="xs" component="div">vs. precio: <Pnl value={r.upsidePct} pct /></Text>}
                     </Table.Td>
                   ))}
-                </Table.Tr>
+                </Table.Tr>}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
