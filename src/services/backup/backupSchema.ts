@@ -205,7 +205,8 @@ export const fundamentalsSchema = z.object({
   fetchError: opt(z.string()),
   overrides: fundamentalsData,
   quality: opt(qualityData),
-  statements: opt(z.object({ data: qualityData, fetchedAt: datetime, currency: opt(z.string()) })),
+  statements: opt(z.object({ data: qualityData, fetchedAt: datetime, currency: opt(z.string()), quarter: opt(z.string()) })),
+  earnings: opt(z.object({ last: opt(z.string()), next: opt(z.string()), checkedAt: datetime })),
   scenario: opt(scenarioSchema),
   updatedAt: datetime,
 });
@@ -229,6 +230,7 @@ export const settingsSchema = z.object({
   staleAfterMinutes: pos,
   settingsRev: opt(z.number().int()),
   valuation: opt(valuationSchema),
+  incomeGoals: opt(z.record(z.string(), z.object({ amount: nonNeg, currency: cur }))),
 });
 
 export const backupSchema = z.object({

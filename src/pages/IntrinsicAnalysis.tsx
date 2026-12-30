@@ -4,14 +4,16 @@ import { IconRefresh } from '@tabler/icons-react';
 import { useData } from '../app/DataContext';
 import { saveFundamentalOverrides, saveScenario, saveSettings, saveWatchItem } from '../db/repositories';
 import { analyzeIntrinsic, effectiveFundamentals, isReit, VERDICT_COLOR, VERDICT_LABEL, type IntrinsicAnalysis } from '../domain/intrinsic';
+import { todayISO } from '../domain/dates';
+import { newReportSince } from '../domain/earnings';
 import { effectiveQuality, qualityChecks, type CheckStatus } from '../domain/quality';
 import { defaultScenario, revenuePerShare } from '../domain/scenarios';
 import { DEFAULT_VALUATION, type FundamentalsData, type FundamentalsField, type ScenarioInputs, type ValuationAssumptions, type WatchItem } from '../domain/types';
-import { FUNDAMENTALS_PROVIDERS, isRevenueGrowthProxy, refreshFundamentals, refreshStatements, STATEMENTS_CALLS, STATEMENTS_PROVIDER } from '../services/fundamentals/fundamentalsService';
+import { FUNDAMENTALS_PROVIDERS, isRevenueGrowthProxy, refreshEarningsDates, refreshFundamentals, refreshStatements, STATEMENTS_CALLS, STATEMENTS_PROVIDER } from '../services/fundamentals/fundamentalsService';
 import { refreshQuotes } from '../services/quotes/quoteService';
 import { PROVIDERS } from '../services/quotes/providers';
 import { KpiCard, Pnl, notifyError, notifyOk } from '../ui/components';
-import { fmtDateTime, fmtPct, fmtPrice } from '../ui/format';
+import { fmtDate, fmtDateTime, fmtPct, fmtPrice } from '../ui/format';
 import { PillarsSection, ScenarioSection } from './ValueTools';
 import type { AppData } from '../hooks/useAppData';
 
@@ -98,6 +100,9 @@ function QualitySection({ ticker, inputs, reit, busy }: { ticker: string; inputs
   const known = checks.filter((c) => c.status !== 'NO_DATA').length;
   const hasProvider = data.settings.providers.some((p) => p.id === STATEMENTS_PROVIDER && p.enabled && p.apiKey.trim());
 
+  const report = newReportSince(f, todayISO());
+  const next = f?.earnings?.next && f.earnings.next >= todayISO() ? f.earnings.next : undefined;
+
   const load = async () => {
     setLoading(true);
     try {
@@ -121,7 +126,7 @@ function QualitySection({ ticker, inputs, reit, busy }: { ticker: string; inputs
             </Badge>
           )}
         </Group>
-        <Button size="xs" variant="light" leftSection={<IconRefresh size={14} />} loading={loading} disabled={!hasProvider || busy} onClick={load}>
+        <Button size="xs" variant={!f?.statements ? 'light' : report.available ? 'filled' : 'default'} leftSection={<IconRefresh size={14} />} loading={loading} disabled={!hasProvider || busy} onClick={load}>
           {f?.statements ? 'Actualizar' : 'Traer'} estados contables
         </Button>
       </Group>
@@ -130,9 +135,29 @@ function QualitySection({ ticker, inputs, reit, busy }: { ticker: string; inputs
         {hasProvider
           ? `Traer los estados usa ${STATEMENTS_CALLS} de las 25 llamadas diarias gratuitas de Alpha Vantage y puede demorar hasta un minuto.`
           : 'Para completar los datos hace falta una API key de Alpha Vantage.'}
-        {f?.statements && ` Estados obtenidos ${fmtDateTime(f.statements.fetchedAt)}.`}
         {reit && ' En los REITs solo se muestran las métricas que la depreciación no distorsiona.'}
       </Text>
+      {(f?.statements || next) && (
+        <Stack gap={2}>
+          {f?.statements && (
+            <Text size="sm">
+              Última actualización: <b>{fmtDateTime(f.statements.fetchedAt)}</b>
+              {f.statements.quarter && ` · incluye hasta el trimestre cerrado el ${fmtDate(f.statements.quarter)}`}
+            </Text>
+          )}
+          {next && (
+            <Text size="sm">
+              Próximos resultados: <b>{fmtDate(next)}</b> (fecha estimada por Finnhub)
+              {f?.statements && !report.available && '. Hasta entonces no hace falta actualizar.'}
+            </Text>
+          )}
+          {report.available && (
+            <Text size="sm" c="orange">
+              {report.reportedOn ? `La empresa presentó resultados el ${fmtDate(report.reportedOn)}` : 'Ya pasó más de un trimestre desde el último balance guardado'}: conviene actualizar. Alpha Vantage puede demorar unos días en publicarlos.
+            </Text>
+          )}
+        </Stack>
+      )}
       <Table withTableBorder verticalSpacing="xs">
         <Table.Tbody>
           {checks.map((c) => (
@@ -178,6 +203,8 @@ export function AnalysisModal({ ticker, item, name, onClose }: { ticker: string;
       // Primero la cotización (algunos datos se derivan del precio), luego los fundamentales.
       await refreshQuotes([ticker]).catch(() => undefined);
       const r = await refreshFundamentals(ticker, { force });
+      // Dato complementario: si falla, el análisis sigue igual.
+      await refreshEarningsDates(ticker, { force }).catch(() => undefined);
       if (r === null) notifyError(new Error('Configurá una API key de Finnhub o Alpha Vantage para obtener datos fundamentales, o cargalos a mano.'));
     } catch (e) {
       notifyError(e);

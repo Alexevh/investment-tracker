@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../db/db';
 import { mergeSettings, saveFundamentalOverrides, saveScenario } from '../../db/repositories';
 import { effectiveFundamentals } from '../../domain/intrinsic';
-import { isRevenueGrowthProxy, refreshFundamentals, refreshStatements } from './fundamentalsService';
+import { isRevenueGrowthProxy, refreshEarningsDates, refreshFundamentals, refreshStatements } from './fundamentalsService';
 import { resetRateLimiter } from '../quotes/quoteService';
 
 const store = new Map<string, string>();
@@ -173,9 +173,21 @@ describe('estados contables (a demanda)', () => {
     resetRateLimiter();
     await refreshFundamentals('IBM', { force: true });
     const after = await saveFundamentalOverrides('IBM', { eps: 1 });
+    expect(f.statements?.quarter).toBe('2026-09-30');
     expect(after.statements).toEqual(f.statements);
     expect(after.scenario).toEqual(scenario);
     expect(after.fetched.eps).toBe(11.72);
+  });
+
+  it('guarda la fecha de los próximos resultados, no la repite y sobrevive a otras actualizaciones', async () => {
+    const next = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    responses['calendar/earnings'] = { earningsCalendar: [{ date: next, symbol: 'AAPL' }] };
+    await settings([{ id: 'finnhub', enabled: true, apiKey: 'k' }]);
+    await refreshEarningsDates('aapl');
+    await refreshEarningsDates('AAPL');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await refreshFundamentals('AAPL', { force: true });
+    expect((await db.fundamentals.get('AAPL'))?.earnings?.next).toBe(next);
   });
 
   it('sin clave de Alpha Vantage avisa y no consulta; si una llamada falla conserva lo anterior', async () => {

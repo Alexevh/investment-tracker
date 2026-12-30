@@ -1,7 +1,8 @@
 import { db } from './db';
 import { D, toNum } from '../domain/money';
 import { computePositions, heldQuantity, cashBalances } from '../domain/ledger';
-import { nowISO, periodOf } from '../domain/dates';
+import { nowISO, periodOf, todayISO } from '../domain/dates';
+import { mergeEarnings } from '../domain/earnings';
 import { optionShares } from '../domain/options';
 import { compareAccounts } from '../domain/valuation';
 import {
@@ -491,14 +492,23 @@ export async function saveFundamentalOverrides(ticker: string, overrides: Fundam
 }
 
 /** Guarda las métricas calculadas con los estados contables, sin tocar el resto. */
-export async function saveStatements(ticker: string, data: QualityData, currency?: string): Promise<Fundamentals> {
+export async function saveStatements(ticker: string, data: QualityData, currency?: string, quarter?: string): Promise<Fundamentals> {
   const t = normTicker(ticker);
   assert(t, 'Ticker obligatorio');
   return db.transaction('rw', db.fundamentals, async () => {
     const cur = await db.fundamentals.get(t);
-    const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, overrides: {}, ...cur, statements: { data, fetchedAt: nowISO(), currency }, updatedAt: nowISO() };
+    const row: Fundamentals = { ticker: t, fetched: {}, sources: {}, overrides: {}, ...cur, statements: { data, fetchedAt: nowISO(), currency, quarter }, updatedAt: nowISO() };
     await db.fundamentals.put(row);
     return row;
+  });
+}
+
+/** Actualiza las fechas de presentación de resultados con las que informó el proveedor. */
+export async function saveEarningsDates(ticker: string, dates: string[]): Promise<void> {
+  const t = normTicker(ticker);
+  await db.transaction('rw', db.fundamentals, async () => {
+    const cur = await db.fundamentals.get(t);
+    await db.fundamentals.put({ ticker: t, fetched: {}, sources: {}, overrides: {}, ...cur, earnings: mergeEarnings(cur?.earnings, dates, todayISO(), nowISO()), updatedAt: nowISO() });
   });
 }
 
@@ -539,6 +549,7 @@ export async function saveFetchedFundamentals(ticker: string, r: { data: Fundame
       fetchError: r.error,
       quality: r.quality && Object.keys(r.quality).length ? r.quality : cur?.quality,
       statements: cur?.statements,
+      earnings: cur?.earnings,
       scenario: cur?.scenario,
       updatedAt: nowISO(),
     };

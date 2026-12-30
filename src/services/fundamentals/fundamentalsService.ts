@@ -1,5 +1,6 @@
 import { db } from '../../db/db';
-import { getSettings, normTicker, saveFetchedFundamentals, saveStatements } from '../../db/repositories';
+import { getSettings, normTicker, saveEarningsDates, saveFetchedFundamentals, saveStatements } from '../../db/repositories';
+import { toISODate, todayISO } from '../../domain/dates';
 import { cagrPct } from '../../domain/intrinsic';
 import { qualityFromStatements } from '../../domain/quality';
 import type { Fundamentals, FundamentalsData, FundamentalsField, QualityData, QuoteProviderId } from '../../domain/types';
@@ -282,6 +283,29 @@ export async function refreshStatements(ticker: string, { gapMs = 1200, signal }
   const cashFlow = await call('CASH_FLOW');
   const data = qualityFromStatements({ income, balance, cashFlow });
   if (!Object.keys(data).length) throw new Error(`Alpha Vantage no tiene estados trimestrales suficientes para ${t}`);
-  const reported = (balance.quarterlyReports as Record<string, unknown>[] | undefined)?.[0]?.reportedCurrency;
-  return saveStatements(t, data, typeof reported === 'string' && reported !== 'None' ? reported.toUpperCase() : undefined);
+  const reports = (balance.quarterlyReports as Record<string, unknown>[] | undefined) ?? [];
+  const reported = reports[0]?.reportedCurrency;
+  const quarter = reports.map((r) => String(r.fiscalDateEnding ?? '')).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().at(-1);
+  return saveStatements(t, data, typeof reported === 'string' && reported !== 'None' ? reported.toUpperCase() : undefined, quarter);
+}
+
+/**
+ * Fechas de presentación de resultados (Finnhub, 1 llamada, sin límite diario). Se reconsultan cada
+ * 7 días, o cada día si la próxima ya pasó. Sin clave de Finnhub no hace nada.
+ */
+export async function refreshEarningsDates(ticker: string, { force, signal }: { force?: boolean; signal?: AbortSignal } = {}): Promise<void> {
+  const t = normTicker(ticker);
+  const [settings, inst, cur] = await Promise.all([getSettings(), db.instruments.get(t), db.fundamentals.get(t)]);
+  const key = settings.providers.find((c) => c.id === 'finnhub' && c.enabled)?.apiKey.trim();
+  if (!key) return;
+  const e = cur?.earnings;
+  const ttlDays = e?.next && e.next < todayISO() ? 1 : 7;
+  if (!force && e && Date.now() - Date.parse(e.checkedAt) < ttlDays * 86_400_000) return;
+  const symbol = inst?.quoteSymbol || t;
+  const day = (offset: number) => toISODate(new Date(Date.now() + offset * 86_400_000));
+  await acquireSlot(PROVIDERS.finnhub, signal);
+  const { body } = await getJson(`https://finnhub.io/api/v1/calendar/earnings?from=${day(-30)}&to=${day(120)}&symbol=${enc(symbol)}${symbol.includes('.') ? '&international=true' : ''}&token=${enc(key)}`, signal);
+  const rows = (body as { earningsCalendar?: unknown } | null)?.earningsCalendar;
+  if (!Array.isArray(rows)) throw new ProviderError('Calendario de resultados no disponible', 'other');
+  await saveEarningsDates(t, rows.map((r) => String((r as Record<string, unknown>)?.date ?? '')).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)));
 }

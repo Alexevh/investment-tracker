@@ -166,11 +166,11 @@ export function ScenarioSection({ quality, rps, scenario, custom, onChange, onRe
                 ))}
                 <Table.Tr>
                   <Table.Td colSpan={7}>
-                    <Group gap="sm">
+                    <Group gap="sm" justify="flex-end">
+                      {stale && <Text size="xs" c="orange">Cambiaste los supuestos: abajo se ve el cálculo anterior.</Text>}
                       <Button size="xs" leftSection={<IconCalculator size={14} />} loading={saving} onClick={calculate}>
                         Calcular
                       </Button>
-                      {stale && <Text size="xs" c="orange">Cambiaste los supuestos: abajo se ve el cálculo anterior.</Text>}
                     </Group>
                   </Table.Td>
                 </Table.Tr>

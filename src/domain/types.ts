@@ -239,6 +239,15 @@ export interface ScenarioInputs {
   high: ScenarioCase;
 }
 
+/** Fechas de presentación de resultados. */
+export interface EarningsDates {
+  /** Última presentación conocida. */
+  last?: ISODate;
+  /** Próxima presentación (estimada: puede cambiar). */
+  next?: ISODate;
+  checkedAt: ISODateTime;
+}
+
 /** Fundamentales de un ticker: lo obtenido del proveedor y las correcciones del usuario, por separado. */
 export interface Fundamentals {
   ticker: string;
@@ -258,7 +267,14 @@ export interface Fundamentals {
   /** Métricas de calidad obtenidas junto con los fundamentales (parciales). */
   quality?: QualityData;
   /** Métricas calculadas con los estados contables completos (se piden a demanda). */
-  statements?: { data: QualityData; fetchedAt: ISODateTime; currency?: Currency };
+  statements?: {
+    data: QualityData;
+    fetchedAt: ISODateTime;
+    currency?: Currency;
+    /** Cierre del último trimestre incluido. */
+    quarter?: ISODate;
+  };
+  earnings?: EarningsDates;
   /** Escenarios ajustados por el usuario; sin valor se usan los sugeridos. */
   scenario?: ScenarioInputs;
   updatedAt: ISODateTime;

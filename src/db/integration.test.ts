@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from './db';
-import { deleteTrade, loadLedger, saveAccount, saveBroker, saveCashMovement, saveDividend, saveOption, saveTrade, saveFundamentalOverrides, withholdingFromPct, setCashBalance, swapAccountOrder, ValidationError, type OptionInput } from './repositories';
+import { deleteTrade, loadLedger, mergeSettings, saveAccount, saveBroker, saveCashMovement, saveDividend, saveOption, saveTrade, saveFundamentalOverrides, withholdingFromPct, setCashBalance, swapAccountOrder, ValidationError, type OptionInput } from './repositories';
 import { cashBalances, computePositions } from '../domain/ledger';
 import { compareAccounts } from '../domain/valuation';
 import { exportBackup, parseBackup, restoreBackup } from '../services/backup/backupService';
@@ -151,6 +151,22 @@ describe('backup JSON', () => {
     const oversell = structuredClone(b);
     oversell.data.trades.push({ ...b.data.trades[0], id: 'x', side: 'SELL', quantity: 999, date: '2026-05-01' });
     expect(parseBackup(JSON.stringify(oversell)).errors.join()).toMatch(/negativo/);
+  });
+});
+
+describe('backup: metas de ingresos y fechas de resultados', () => {
+  it('se conservan al exportar y restaurar', async () => {
+    const incomeGoals = { '2026': { amount: 1200, currency: 'USD' }, '2027': { amount: 0, currency: 'EUR' } };
+    const at = '2026-11-10T12:00:00.000Z';
+    const f = { ticker: 'AAPL', fetched: {}, sources: {}, overrides: {}, updatedAt: at, statements: { data: {}, fetchedAt: at, quarter: '2026-09-30' }, earnings: { next: '2027-01-28', checkedAt: at } };
+    await db.settings.put({ key: 'app', value: mergeSettings({ incomeGoals }) });
+    await db.fundamentals.put(f);
+    const parsed = parseBackup(JSON.stringify(await exportBackup({ includeApiKeys: false })));
+    expect(parsed.errors).toEqual([]);
+    await Promise.all(db.tables.map((x) => x.clear()));
+    await restoreBackup(parsed.backup!, { keepCurrentApiKeys: false });
+    expect((await db.settings.get('app'))?.value.incomeGoals).toEqual(incomeGoals);
+    expect(await db.fundamentals.get('AAPL')).toMatchObject({ statements: f.statements, earnings: f.earnings });
   });
 });
 
