@@ -59,6 +59,7 @@ Publicada en **https://alexevh.github.io/investment-tracker/** mediante GitHub A
 - **Sin proxy a propósito:** Yahoo y Stooq bloquean llamadas desde el navegador (CORS). Usarlos requeriría un proxy, y este proyecto evita deliberadamente cualquier backend.
 - **Divisas de Frankfurter:** cubre las monedas del BCE. Para otras (ARS, UYU, …) cargá el tipo de cambio manualmente en Configuración.
 - **Fines de semana y feriados:** el dato de mercado es el del último cierre. La app lo muestra, pero no lo trata como error.
+- **Reloj de Wall Street (Posiciones):** cuenta regresiva al cierre o a la próxima apertura del horario regular. Los feriados y cierres anticipados se calculan con las reglas del NYSE; no contempla cierres extraordinarios ni pre/after market.
 
 ## Arquitectura
 
@@ -75,6 +76,7 @@ src/
     fx.ts          Conversión a moneda de reporte (nunca asume 1:1)
     snapshots.ts   Construcción de snapshots mensuales
     watchlist.ts   Evaluación de alertas
+    marketHours.ts Horario, feriados y cierres anticipados del NYSE
   db/            Dexie (IndexedDB) + repositorios con validaciones de negocio
   services/
     quotes/        Abstracción de proveedores, caché, limitador y fallback
