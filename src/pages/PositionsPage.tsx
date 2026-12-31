@@ -65,7 +65,6 @@ import {
   notifyOk,
 } from "../ui/components";
 import { DataTable } from "../ui/DataTable";
-import { MarketClock } from "../ui/MarketClock";
 import { AnalysisModal } from "./IntrinsicAnalysis";
 import { refreshQuotes } from "../services/quotes/quoteService";
 import {
@@ -518,7 +517,6 @@ export function PositionsPage() {
           </>
         }
       />
-      <MarketClock />
       {v && v.missingQuotes.length > 0 && (
         <Warn>
           Sin cotización: {v.missingQuotes.join(", ")}. Se valúan al costo hasta

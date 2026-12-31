@@ -8,6 +8,7 @@ import { filterIncome, incomeItems, totalsInReporting } from '../domain/income';
 import { currentPeriod, periodRange, periodShortLabel, periodStart, periodEnd, prevPeriod } from '../domain/dates';
 import { KpiCard, PageHeader, ReportingTotal, SectionCard, Warn } from '../ui/components';
 import { AllocationBars, ShareBar, StackedBars, ValueLine } from '../ui/charts';
+import { MarketClock } from '../ui/MarketClock';
 import { fmtMoney, fmtPct, pnlColor } from '../ui/format';
 import { describeRate } from '../domain/fx';
 import { snapshotValueFor } from '../domain/snapshots';
@@ -64,6 +65,7 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader title="Dashboard" description={filter ? 'Vista filtrada por broker/cuenta' : 'Vista consolidada de todas las cuentas'} />
+      <MarketClock />
       {missingFx.length > 0 && <Warn>Faltan tipos de cambio para {missingFx.join(', ')}: esos importes no se incluyen en los totales en {rc}. Cargalos en Configuración.</Warn>}
       {v.missingQuotes.length > 0 && <Warn>Sin cotización para {v.missingQuotes.join(', ')}: se valúan al costo y no aportan ganancia no realizada.</Warn>}
 
