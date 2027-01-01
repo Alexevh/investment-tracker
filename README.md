@@ -4,7 +4,7 @@ Aplicación web (SPA) para el seguimiento personal de inversiones: acciones en v
 
 **Aviso / Disclaimer:** es una ayuda para el control y registro personal, no una herramienta de inversión. Las estimaciones pueden fallar y no deben usarse para invertir. / This is an aid for personal tracking and record-keeping, not an investment tool. Estimates may be wrong and must not be used to invest. Texto completo / full text: [aviso legal / legal disclaimer](https://alexevh.github.io/investment-tracker/#/disclaimer).
 
-**Privacidad:** no hay backend ni base de datos remota. Todo se guarda en el navegador (IndexedDB). Las únicas conexiones salientes son las consultas de cotizaciones, que envían solo el ticker y tu API key al proveedor que elijas, y las de tipos de cambio (Frankfurter, sin clave).
+**Privacidad:** no hay backend ni base de datos remota. Todo se guarda en el navegador (IndexedDB). Las únicas conexiones salientes son las consultas de cotizaciones, que envían solo el ticker y tu API key al proveedor que elijas, las de tipos de cambio (Frankfurter, sin clave) y la descarga del histórico del VIX (GitHub, sin clave).
 
 ## Uso
 
@@ -60,6 +60,7 @@ Publicada en **https://alexevh.github.io/investment-tracker/** mediante GitHub A
 - **Divisas de Frankfurter:** cubre las monedas del BCE. Para otras (ARS, UYU, …) cargá el tipo de cambio manualmente en Configuración.
 - **Fines de semana y feriados:** el dato de mercado es el del último cierre. La app lo muestra, pero no lo trata como error.
 - **Reloj de Wall Street (Dashboard):** cuenta regresiva al cierre o a la próxima apertura del horario regular. Los feriados y cierres anticipados se calculan con las reglas del NYSE; no contempla cierres extraordinarios ni pre/after market.
+- **Sentimiento del mercado (Dashboard):** estimación propia de 0 (miedo) a 100 (codicia); no es el índice de CNN, que no tiene API pública. Promedia cuatro señales, cada una según su lugar entre los valores del último año: VIX contra su promedio de 50 días, SPY contra su promedio de 125 días, y rendimiento de 20 días de SPY y de HYG contra IEF. El VIX sale del repositorio público `datasets/finance-vix` (sin clave, ~1 día de atraso); el resto usa Twelve Data (3 créditos por rueda). Sin esa clave se muestra solo el VIX.
 
 ## Arquitectura
 
@@ -77,10 +78,12 @@ src/
     snapshots.ts   Construcción de snapshots mensuales
     watchlist.ts   Evaluación de alertas
     marketHours.ts Horario, feriados y cierres anticipados del NYSE
+    sentiment.ts   Índice propio de miedo y codicia
   db/            Dexie (IndexedDB) + repositorios con validaciones de negocio
   services/
     quotes/        Abstracción de proveedores, caché, limitador y fallback
     fx/            Tipos de cambio (Frankfurter + manuales)
+    sentiment/     Datos del índice de sentimiento (VIX y Twelve Data)
     snapshotService.ts  Ciclo de vida de snapshots
     backup/        Esquema Zod versionado, migraciones, export/import
   store/         Zustand: filtros de UI (localStorage) y estado de cotizaciones

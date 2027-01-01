@@ -110,6 +110,16 @@ export function marketStatus(now: Date): MarketStatus {
   }
 }
 
+/** Fecha (de Nueva York) de la última rueda que ya cerró. */
+export function lastClosedSession(now: Date): string {
+  const today = nyParts(now).day;
+  for (let i = 0; ; i--) {
+    const day = addDays(today, i);
+    const s = session(day);
+    if (s && now >= s.close) return iso(day);
+  }
+}
+
 /** "2 d 15 h 04 min" o, si falta menos de un día, "3 h 05 min 09 s". */
 export function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
