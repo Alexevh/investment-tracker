@@ -14,14 +14,20 @@ export interface WatchEvaluation {
   message: string;
 }
 
+/** (precio − objetivo) / objetivo × 100; null si falta alguno de los dos. */
+export function targetDiffPct(price: number | null | undefined, target: number | null | undefined): number | null {
+  if (price === null || price === undefined || !target || !(target > 0)) return null;
+  return toNum(D(price).minus(target).div(target).times(100), 6);
+}
+
 export function evaluateWatch(item: Pick<WatchItem, 'targetPrice' | 'alertType' | 'tolerancePct'>, price: number | null | undefined): WatchEvaluation {
   if (!(item.targetPrice > 0)) {
     return { price: price ?? null, diffPct: null, position: null, state: 'NO_TARGET', message: 'Sin precio objetivo' };
   }
-  if (price === null || price === undefined) {
+  const diffPct = targetDiffPct(price, item.targetPrice);
+  if (price === null || price === undefined || diffPct === null) {
     return { price: price ?? null, diffPct: null, position: null, state: 'NO_PRICE', message: 'Sin cotización' };
   }
-  const diffPct = toNum(D(price).minus(item.targetPrice).div(item.targetPrice).times(100), 6);
   const tol = Math.max(0, item.tolerancePct ?? 0);
   const position: PricePosition = Math.abs(diffPct) <= tol ? 'REACHED' : diffPct < 0 ? 'BELOW' : 'ABOVE';
   let triggered: boolean;

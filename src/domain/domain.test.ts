@@ -4,7 +4,7 @@ import { optionMetrics, strikeDistance } from './options';
 import { incomeItems, totalsByCurrency, totalsInReporting } from './income';
 import { valuePortfolio } from './valuation';
 import { buildSnapshot } from './snapshots';
-import { evaluateWatch, watchZone } from './watchlist';
+import { evaluateWatch, targetDiffPct, watchZone } from './watchlist';
 import { add, mul } from './money';
 import type { Account, Broker, Dividend, OptionTrade, Quote, Trade } from './types';
 
@@ -194,6 +194,8 @@ describe('watchlist', () => {
       watchZone(alertType, evaluateWatch({ targetPrice, alertType, tolerancePct: 1 }, price).diffPct, 10);
     expect([80, 100, 100.5, 110, 110.01].map((p) => zone(p))).toEqual(['HIT', 'HIT', 'NEAR', 'NEAR', 'FAR']);
     expect([120, 100, 90, 89].map((p) => zone(p, 'ABOVE'))).toEqual(['HIT', 'HIT', 'NEAR', 'FAR']);
+    // Agrupado por el objetivo del análisis: sin análisis o sin cotización no hay distancia.
+    expect([targetDiffPct(90, 120), targetDiffPct(90, null), targetDiffPct(undefined, 120)]).toEqual([-25, null, null]);
     expect([zone(null), zone(50, 'BELOW', 0)]).toEqual(['NONE', 'NONE']);
   });
 });

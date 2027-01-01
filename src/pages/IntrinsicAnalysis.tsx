@@ -71,7 +71,7 @@ export function VerdictBadge({ an, currency, onClick }: { an: IntrinsicAnalysis 
             REIT
           </Badge>
         )}
-        <Badge color={VERDICT_COLOR[an.verdict]} variant="light" size="sm">
+        <Badge miw="max-content" color={VERDICT_COLOR[an.verdict]} variant="light" size="sm">
           {an.verdict === 'NO_DATA' ? 'Completar datos' : VERDICT_LABEL[an.verdict].replace(' (con margen de seguridad)', '')}
         </Badge>
         {an.target !== null && (

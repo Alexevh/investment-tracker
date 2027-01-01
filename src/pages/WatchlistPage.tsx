@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ActionIcon, Badge, Box, Button, ColorSwatch, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, ColorSwatch, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
 import { IconAlertTriangle, IconBell, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useData } from '../app/DataContext';
 import { useValuation } from '../hooks/useAppData';
 import { deleteWatchItem, saveWatchItem } from '../db/repositories';
-import { ALERT_TYPE_LABEL, evaluateWatch, watchZone, type WatchEvaluation, type WatchZone } from '../domain/watchlist';
+import { ALERT_TYPE_LABEL, evaluateWatch, targetDiffPct, watchZone, type WatchEvaluation, type WatchZone } from '../domain/watchlist';
 import { sum } from '../domain/money';
 import type { WatchAlertType, WatchItem } from '../domain/types';
 import { CurrencyInput, EmptyState, KpiCard, PageHeader, QuoteAge, SectionCard, TickerInput, confirmDelete, notifyError, notifyOk } from '../ui/components';
 import { ApiQuotaSection } from '../ui/ApiQuota';
 import { DataTable, type Column } from '../ui/DataTable';
-import { useUiStore } from '../store/uiStore';
+import { useUiStore, type WatchView } from '../store/uiStore';
 import { AnalysisModal, VerdictBadge, analysisFor } from './IntrinsicAnalysis';
 import { fmtPct, fmtPrice, fmtQty } from '../ui/format';
 
@@ -87,7 +87,8 @@ const ZONES: { zone: WatchZone; color: string; title: string }[] = [
 ];
 
 export function WatchlistPage() {
-  const { collapsedZones, toggleZone, watchNearPct, setWatchNearPct } = useUiStore();
+  const { watchView, setWatchView, collapsedZones, toggleZone, watchNearPct, setWatchNearPct } = useUiStore();
+  const byAnalysis = watchView === 'analysis';
   const data = useData();
   const v = useValuation(data, null);
   const [draft, setDraft] = useState<Partial<WatchItem> | null>(null);
@@ -101,8 +102,11 @@ export function WatchlistPage() {
 
   const rows = data.watchlist.map((w) => {
     const q = data.quotes.get(w.ticker);
-    return { w, q, ev: evaluateWatch(w, q?.price), an: analysisFor(data, w.ticker), currencyMismatch: !!(q?.currency && q.currency !== w.currency) };
+    const an = analysisFor(data, w.ticker);
+    return { w, q, ev: evaluateWatch(w, q?.price), an, anDiffPct: targetDiffPct(q?.price, an?.target), currencyMismatch: !!(q?.currency && q.currency !== w.currency) };
   });
+  // El objetivo del análisis es el valor estimado de la acción: lo favorable es cotizar por debajo, sea cual sea la alerta.
+  const zoneOf = (r: (typeof rows)[number]) => (byAnalysis ? watchZone('BELOW', r.anDiffPct, watchNearPct) : watchZone(r.w.alertType, r.ev.diffPct, watchNearPct));
   const triggered = rows.filter((r) => r.ev.state === 'TRIGGERED');
   const columns: Column<(typeof rows)[number]>[] = [
     { key: 't', header: 'Ticker', render: (r) => <b>{r.w.ticker}</b>, sort: (r) => r.w.ticker },
@@ -136,8 +140,9 @@ export function WatchlistPage() {
       render: (r) => <VerdictBadge an={r.an} currency={r.q?.currency ?? r.w.currency} onClick={() => setAnalysis(r.w)} />,
       sort: (r) => r.an?.upsidePct ?? -Infinity,
     },
+    ...(byAnalysis ? [{ key: 'da', header: 'Dif. con el análisis', align: 'right', render: (r) => fmtPct(r.anDiffPct, { sign: true }), sort: (r) => r.anDiffPct } satisfies Column<(typeof rows)[number]>] : []),
     { key: 'tg', header: 'Objetivo alerta', align: 'right', render: (r) => (r.w.targetPrice > 0 ? fmtPrice(r.w.targetPrice, r.w.currency) : '—'), sort: (r) => r.w.targetPrice },
-    { key: 'd', header: 'Diferencia', align: 'right', render: (r) => fmtPct(r.ev.diffPct, { sign: true }), sort: (r) => r.ev.diffPct },
+    { key: 'd', header: byAnalysis ? 'Dif. con mi objetivo' : 'Diferencia', align: 'right', render: (r) => fmtPct(r.ev.diffPct, { sign: true }), sort: (r) => r.ev.diffPct },
     { key: 'type', header: 'Alerta', render: (r) => <Text size="xs" c="dimmed">{r.w.alertType === 'BELOW' ? '≤ objetivo' : r.w.alertType === 'ABOVE' ? '≥ objetivo' : `± ${r.w.tolerancePct}%`}</Text> },
     { key: 'state', header: 'Estado', render: (r) => <StateBadge ev={r.ev} />, sort: (r) => (r.ev.state === 'TRIGGERED' ? 2 : r.ev.state === 'WAITING' ? 1 : 0) },
     { key: 'c', header: 'Comentarios', render: (r) => <Text size="xs" c="dimmed" maw={220} truncate>{r.w.comments}</Text> },
@@ -182,24 +187,48 @@ export function WatchlistPage() {
         <EmptyState>La watchlist está vacía. Agregá empresas que quieras monitorear.</EmptyState>
       ) : (
         <Stack gap="md">
-          <Group gap="xs">
-            <Text size="sm">“Cerca” es hasta</Text>
-            <NumberInput
+          <Group gap="lg">
+            <SegmentedControl
               size="xs"
-              w={80}
-              min={0.1}
-              max={100}
-              decimalScale={1}
-              decimalSeparator=","
-              suffix=" %"
-              defaultValue={watchNearPct}
-              onChange={(x) => Number(x) > 0 && setWatchNearPct(Number(x))}
-              aria-label="Distancia máxima al objetivo para considerarlo cerca"
+              value={watchView}
+              onChange={(x) => setWatchView(x as WatchView)}
+              data={[
+                { value: 'list', label: 'Lista' },
+                { value: 'target', label: 'Por mi objetivo' },
+                { value: 'analysis', label: 'Por objetivo del análisis' },
+              ]}
+              aria-label="Vista de la watchlist"
             />
-            <Text size="sm">de distancia al objetivo</Text>
+            {watchView !== 'list' && (
+              <Group gap="xs">
+                <Text size="sm">“Cerca” es hasta</Text>
+                <NumberInput
+                  size="xs"
+                  w={80}
+                  min={0.1}
+                  max={100}
+                  decimalScale={1}
+                  decimalSeparator=","
+                  suffix=" %"
+                  defaultValue={watchNearPct}
+                  onChange={(x) => Number(x) > 0 && setWatchNearPct(Number(x))}
+                  aria-label="Distancia máxima al objetivo para considerarlo cerca"
+                />
+                <Text size="sm">de distancia al objetivo</Text>
+              </Group>
+            )}
           </Group>
-          {ZONES.map(({ zone, color, title }) => {
-            const group = rows.filter((r) => watchZone(r.w.alertType, r.ev.diffPct, watchNearPct) === zone);
+          {watchView === 'list' && (
+            <DataTable
+              rows={rows}
+              rowKey={(r) => r.w.id}
+              initialSort={{ key: 'state', dir: 'desc' }}
+              rowStyle={(r) => (r.ev.state === 'TRIGGERED' ? { background: 'var(--mantine-color-orange-light)' } : undefined)}
+              columns={columns}
+            />
+          )}
+          {watchView !== 'list' && ZONES.map(({ zone, color, title }) => {
+            const group = rows.filter((r) => zoneOf(r) === zone);
             if (zone === 'NONE' && group.length === 0) return null;
             return (
               <SectionCard
@@ -209,20 +238,20 @@ export function WatchlistPage() {
                 title={
                   <Group gap="xs">
                     <ColorSwatch size={12} color={`var(--mantine-color-${color}-6)`} withShadow={false} />
-                    <span>{title}</span>
+                    <span>{zone === 'NONE' && byAnalysis ? 'Sin análisis o sin cotización' : title}</span>
                     <Badge variant="light" color={color} size="sm">
                       {group.length}
                     </Badge>
                   </Group>
                 }
                 description={
-                  zone === 'HIT' && group.some((r) => r.w.alertType === 'ABOVE')
+                  zone === 'HIT' && !byAnalysis && group.some((r) => r.w.alertType === 'ABOVE')
                     ? 'En las alertas “≥ objetivo” cuenta al revés: el precio está en el objetivo o por encima.'
                     : undefined
                 }
               >
                 {group.length ? (
-                  <DataTable rows={group} rowKey={(r) => r.w.id} initialSort={{ key: 'd', dir: 'asc' }} columns={columns} />
+                  <DataTable key={watchView} rows={group} rowKey={(r) => r.w.id} initialSort={{ key: byAnalysis ? 'da' : 'd', dir: 'asc' }} columns={columns} />
                 ) : (
                   <Text size="sm" c="dimmed">
                     Ninguna empresa en este grupo.
