@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ActionIcon, Badge, Box, Button, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, ColorSwatch, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
 import { IconAlertTriangle, IconBell, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useData } from '../app/DataContext';
 import { useValuation } from '../hooks/useAppData';
 import { deleteWatchItem, saveWatchItem } from '../db/repositories';
-import { ALERT_TYPE_LABEL, evaluateWatch, type WatchEvaluation } from '../domain/watchlist';
+import { ALERT_TYPE_LABEL, evaluateWatch, watchZone, type WatchEvaluation, type WatchZone } from '../domain/watchlist';
 import { sum } from '../domain/money';
 import type { WatchAlertType, WatchItem } from '../domain/types';
-import { CurrencyInput, KpiCard, PageHeader, QuoteAge, TickerInput, confirmDelete, notifyError, notifyOk } from '../ui/components';
+import { CurrencyInput, EmptyState, KpiCard, PageHeader, QuoteAge, SectionCard, TickerInput, confirmDelete, notifyError, notifyOk } from '../ui/components';
 import { ApiQuotaSection } from '../ui/ApiQuota';
-import { DataTable } from '../ui/DataTable';
+import { DataTable, type Column } from '../ui/DataTable';
+import { useUiStore } from '../store/uiStore';
 import { AnalysisModal, VerdictBadge, analysisFor } from './IntrinsicAnalysis';
 import { fmtPct, fmtPrice, fmtQty } from '../ui/format';
 
@@ -63,22 +64,30 @@ function WatchModal({ draft, onClose, onSaved }: { draft: Partial<WatchItem>; on
 }
 
 function StateBadge({ ev }: { ev: WatchEvaluation }) {
-  if (ev.state === 'NO_TARGET') return <Badge color="gray" variant="outline">Sin alerta</Badge>;
-  if (ev.state === 'NO_PRICE') return <Badge color="gray" variant="light">Sin cotización</Badge>;
+  if (ev.state === 'NO_TARGET') return <Badge miw="max-content" color="gray" variant="outline">Sin alerta</Badge>;
+  if (ev.state === 'NO_PRICE') return <Badge miw="max-content" color="gray" variant="light">Sin cotización</Badge>;
   if (ev.state === 'TRIGGERED')
     return (
-      <Badge color="orange" leftSection={<IconBell size={12} />}>
+      <Badge miw="max-content" color="orange" leftSection={<IconBell size={12} />}>
         {ev.position === 'REACHED' ? 'Objetivo alcanzado' : ev.position === 'BELOW' ? 'Por debajo del objetivo' : 'Por encima del objetivo'}
       </Badge>
     );
   return (
-    <Badge color="gray" variant="outline">
+    <Badge miw="max-content" color="gray" variant="outline">
       En espera · {ev.position === 'BELOW' ? 'por debajo' : ev.position === 'ABOVE' ? 'por encima' : 'alcanzado'}
     </Badge>
   );
 }
 
+const ZONES: { zone: WatchZone; color: string; title: string }[] = [
+  { zone: 'HIT', color: 'green', title: 'En el objetivo o por debajo' },
+  { zone: 'NEAR', color: 'yellow', title: 'Cerca del objetivo' },
+  { zone: 'FAR', color: 'red', title: 'Lejos del objetivo' },
+  { zone: 'NONE', color: 'gray', title: 'Sin objetivo o sin cotización' },
+];
+
 export function WatchlistPage() {
+  const { collapsedZones, toggleZone, watchNearPct, setWatchNearPct } = useUiStore();
   const data = useData();
   const v = useValuation(data, null);
   const [draft, setDraft] = useState<Partial<WatchItem> | null>(null);
@@ -95,6 +104,58 @@ export function WatchlistPage() {
     return { w, q, ev: evaluateWatch(w, q?.price), an: analysisFor(data, w.ticker), currencyMismatch: !!(q?.currency && q.currency !== w.currency) };
   });
   const triggered = rows.filter((r) => r.ev.state === 'TRIGGERED');
+  const columns: Column<(typeof rows)[number]>[] = [
+    { key: 't', header: 'Ticker', render: (r) => <b>{r.w.ticker}</b>, sort: (r) => r.w.ticker },
+    { key: 'n', header: 'Empresa', render: (r) => r.w.name, sort: (r) => r.w.name },
+    {
+      key: 'held',
+      header: 'Portfolio',
+      render: (r) => (held.has(r.w.ticker) ? <Badge variant="light" color="blue" size="sm">{fmtQty(held.get(r.w.ticker))} acc.</Badge> : <Text size="xs" c="dimmed">No</Text>),
+      sort: (r) => held.get(r.w.ticker) ?? 0,
+    },
+    {
+      key: 'p',
+      header: 'Precio actual',
+      align: 'right',
+      render: (r) => (
+        <Group gap={6} justify="flex-end" wrap="nowrap">
+          <QuoteAge quote={r.q} staleAfterMinutes={data.settings.staleAfterMinutes} />
+          {r.currencyMismatch && (
+            <Tooltip label={`El proveedor cotiza en ${r.q?.currency} y el objetivo está en ${r.w.currency}`}>
+              <IconAlertTriangle size={14} color="var(--mantine-color-yellow-6)" />
+            </Tooltip>
+          )}
+          <span>{fmtPrice(r.q?.price, r.q?.currency ?? r.w.currency)}</span>
+        </Group>
+      ),
+      sort: (r) => r.q?.price,
+    },
+    {
+      key: 'an',
+      header: 'Valor intrínseco',
+      render: (r) => <VerdictBadge an={r.an} currency={r.q?.currency ?? r.w.currency} onClick={() => setAnalysis(r.w)} />,
+      sort: (r) => r.an?.upsidePct ?? -Infinity,
+    },
+    { key: 'tg', header: 'Objetivo alerta', align: 'right', render: (r) => (r.w.targetPrice > 0 ? fmtPrice(r.w.targetPrice, r.w.currency) : '—'), sort: (r) => r.w.targetPrice },
+    { key: 'd', header: 'Diferencia', align: 'right', render: (r) => fmtPct(r.ev.diffPct, { sign: true }), sort: (r) => r.ev.diffPct },
+    { key: 'type', header: 'Alerta', render: (r) => <Text size="xs" c="dimmed">{r.w.alertType === 'BELOW' ? '≤ objetivo' : r.w.alertType === 'ABOVE' ? '≥ objetivo' : `± ${r.w.tolerancePct}%`}</Text> },
+    { key: 'state', header: 'Estado', render: (r) => <StateBadge ev={r.ev} />, sort: (r) => (r.ev.state === 'TRIGGERED' ? 2 : r.ev.state === 'WAITING' ? 1 : 0) },
+    { key: 'c', header: 'Comentarios', render: (r) => <Text size="xs" c="dimmed" maw={220} truncate>{r.w.comments}</Text> },
+    {
+      key: 'act',
+      header: '',
+      render: (r) => (
+        <Group gap={2} wrap="nowrap">
+          <ActionIcon size="sm" variant="subtle" color="gray" onClick={() => setDraft(r.w)} aria-label="Editar">
+            <IconEdit size={14} />
+          </ActionIcon>
+          <ActionIcon size="sm" variant="subtle" color="red" onClick={() => confirmDelete(`${r.w.ticker} de la watchlist`, () => deleteWatchItem(r.w.id))} aria-label="Eliminar">
+            <IconTrash size={14} />
+          </ActionIcon>
+        </Group>
+      ),
+    },
+  ];
   const notInWatch = [...held.keys()].filter((t) => !data.watchlist.some((w) => w.ticker === t));
 
   return (
@@ -117,65 +178,61 @@ export function WatchlistPage() {
       <Box mb="md">
         <ApiQuotaSection />
       </Box>
-      <DataTable
-        rows={rows}
-        rowKey={(r) => r.w.id}
-        initialSort={{ key: 'state', dir: 'desc' }}
-        empty="La watchlist está vacía. Agregá empresas que quieras monitorear."
-        rowStyle={(r) => (r.ev.state === 'TRIGGERED' ? { background: 'var(--mantine-color-orange-light)' } : undefined)}
-        columns={[
-          { key: 't', header: 'Ticker', render: (r) => <b>{r.w.ticker}</b>, sort: (r) => r.w.ticker },
-          { key: 'n', header: 'Empresa', render: (r) => r.w.name, sort: (r) => r.w.name },
-          {
-            key: 'held',
-            header: 'Portfolio',
-            render: (r) => (held.has(r.w.ticker) ? <Badge variant="light" color="blue" size="sm">{fmtQty(held.get(r.w.ticker))} acc.</Badge> : <Text size="xs" c="dimmed">No</Text>),
-            sort: (r) => held.get(r.w.ticker) ?? 0,
-          },
-          {
-            key: 'p',
-            header: 'Precio actual',
-            align: 'right',
-            render: (r) => (
-              <Group gap={6} justify="flex-end" wrap="nowrap">
-                <QuoteAge quote={r.q} staleAfterMinutes={data.settings.staleAfterMinutes} />
-                {r.currencyMismatch && (
-                  <Tooltip label={`El proveedor cotiza en ${r.q?.currency} y el objetivo está en ${r.w.currency}`}>
-                    <IconAlertTriangle size={14} color="var(--mantine-color-yellow-6)" />
-                  </Tooltip>
+      {rows.length === 0 ? (
+        <EmptyState>La watchlist está vacía. Agregá empresas que quieras monitorear.</EmptyState>
+      ) : (
+        <Stack gap="md">
+          <Group gap="xs">
+            <Text size="sm">“Cerca” es hasta</Text>
+            <NumberInput
+              size="xs"
+              w={80}
+              min={0.1}
+              max={100}
+              decimalScale={1}
+              decimalSeparator=","
+              suffix=" %"
+              defaultValue={watchNearPct}
+              onChange={(x) => Number(x) > 0 && setWatchNearPct(Number(x))}
+              aria-label="Distancia máxima al objetivo para considerarlo cerca"
+            />
+            <Text size="sm">de distancia al objetivo</Text>
+          </Group>
+          {ZONES.map(({ zone, color, title }) => {
+            const group = rows.filter((r) => watchZone(r.w.alertType, r.ev.diffPct, watchNearPct) === zone);
+            if (zone === 'NONE' && group.length === 0) return null;
+            return (
+              <SectionCard
+                key={zone}
+                collapsed={collapsedZones.includes(zone)}
+                onToggle={() => toggleZone(zone)}
+                title={
+                  <Group gap="xs">
+                    <ColorSwatch size={12} color={`var(--mantine-color-${color}-6)`} withShadow={false} />
+                    <span>{title}</span>
+                    <Badge variant="light" color={color} size="sm">
+                      {group.length}
+                    </Badge>
+                  </Group>
+                }
+                description={
+                  zone === 'HIT' && group.some((r) => r.w.alertType === 'ABOVE')
+                    ? 'En las alertas “≥ objetivo” cuenta al revés: el precio está en el objetivo o por encima.'
+                    : undefined
+                }
+              >
+                {group.length ? (
+                  <DataTable rows={group} rowKey={(r) => r.w.id} initialSort={{ key: 'd', dir: 'asc' }} columns={columns} />
+                ) : (
+                  <Text size="sm" c="dimmed">
+                    Ninguna empresa en este grupo.
+                  </Text>
                 )}
-                <span>{fmtPrice(r.q?.price, r.q?.currency ?? r.w.currency)}</span>
-              </Group>
-            ),
-            sort: (r) => r.q?.price,
-          },
-          {
-            key: 'an',
-            header: 'Valor intrínseco',
-            render: (r) => <VerdictBadge an={r.an} currency={r.q?.currency ?? r.w.currency} onClick={() => setAnalysis(r.w)} />,
-            sort: (r) => r.an?.upsidePct ?? -Infinity,
-          },
-          { key: 'tg', header: 'Objetivo alerta', align: 'right', render: (r) => (r.w.targetPrice > 0 ? fmtPrice(r.w.targetPrice, r.w.currency) : '—'), sort: (r) => r.w.targetPrice },
-          { key: 'd', header: 'Diferencia', align: 'right', render: (r) => fmtPct(r.ev.diffPct, { sign: true }), sort: (r) => r.ev.diffPct },
-          { key: 'type', header: 'Alerta', render: (r) => <Text size="xs" c="dimmed">{r.w.alertType === 'BELOW' ? '≤ objetivo' : r.w.alertType === 'ABOVE' ? '≥ objetivo' : `± ${r.w.tolerancePct}%`}</Text> },
-          { key: 'state', header: 'Estado', render: (r) => <StateBadge ev={r.ev} />, sort: (r) => (r.ev.state === 'TRIGGERED' ? 2 : r.ev.state === 'WAITING' ? 1 : 0) },
-          { key: 'c', header: 'Comentarios', render: (r) => <Text size="xs" c="dimmed" maw={220} truncate>{r.w.comments}</Text> },
-          {
-            key: 'act',
-            header: '',
-            render: (r) => (
-              <Group gap={2} wrap="nowrap">
-                <ActionIcon size="sm" variant="subtle" color="gray" onClick={() => setDraft(r.w)} aria-label="Editar">
-                  <IconEdit size={14} />
-                </ActionIcon>
-                <ActionIcon size="sm" variant="subtle" color="red" onClick={() => confirmDelete(`${r.w.ticker} de la watchlist`, () => deleteWatchItem(r.w.id))} aria-label="Eliminar">
-                  <IconTrash size={14} />
-                </ActionIcon>
-              </Group>
-            ),
-          },
-        ]}
-      />
+              </SectionCard>
+            );
+          })}
+        </Stack>
+      )}
       {notInWatch.length > 0 && (
         <Group mt="md" gap="xs">
           <Text size="sm" c="dimmed">

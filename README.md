@@ -140,6 +140,10 @@ Para cambiar el modelo: incrementá `BACKUP_SCHEMA_VERSION`, agregá la migraci�
 - **Diario:** retorno / días de la operación.
 - **Días restantes:** hoy → vencimiento (solo para opciones abiertas).
 
+## Grupos de la watchlist
+
+Las empresas se agrupan por distancia al precio objetivo, en secciones colapsables: **verde** (en el objetivo o por debajo), **amarillo** (cerca, hasta 10 % por defecto, editable) y **rojo** (lejos). En las alertas “≥ objetivo” el sentido se invierte. Las que no tienen objetivo o cotización van en un grupo gris aparte.
+
 ## Análisis de valor intrínseco (watchlist)
 
 Al agregar una empresa a la watchlist se abre su análisis. El precio objetivo de la alerta es opcional: se puede usar el precio de compra sugerido.

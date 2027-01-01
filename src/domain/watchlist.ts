@@ -44,6 +44,19 @@ export function evaluateWatch(item: Pick<WatchItem, 'targetPrice' | 'alertType' 
   return { price, diffPct, position, state: triggered ? 'TRIGGERED' : 'WAITING', message };
 }
 
+/** Grupo por distancia al objetivo: en objetivo (verde), cerca (amarillo), lejos (rojo) o sin objetivo/cotización. */
+export type WatchZone = 'HIT' | 'NEAR' | 'FAR' | 'NONE';
+
+/**
+ * HIT: el precio está en el objetivo o por debajo. NEAR: le falta hasta `nearPct` %. FAR: le falta más.
+ * En las alertas "sube a/por encima" el sentido se invierte: lo buscado es un precio mayor o igual al objetivo.
+ */
+export function watchZone(alertType: WatchItem['alertType'], diffPct: number | null, nearPct: number): WatchZone {
+  if (diffPct === null) return 'NONE';
+  const missing = alertType === 'ABOVE' ? -diffPct : diffPct;
+  return missing <= 0 ? 'HIT' : missing <= nearPct ? 'NEAR' : 'FAR';
+}
+
 export const ALERT_TYPE_LABEL: Record<WatchItem['alertType'], string> = {
   BELOW: 'Avisar si cae a/por debajo del objetivo',
   ABOVE: 'Avisar si sube a/por encima del objetivo',

@@ -4,7 +4,7 @@ import { optionMetrics, strikeDistance } from './options';
 import { incomeItems, totalsByCurrency, totalsInReporting } from './income';
 import { valuePortfolio } from './valuation';
 import { buildSnapshot } from './snapshots';
-import { evaluateWatch } from './watchlist';
+import { evaluateWatch, watchZone } from './watchlist';
 import { add, mul } from './money';
 import type { Account, Broker, Dividend, OptionTrade, Quote, Trade } from './types';
 
@@ -188,6 +188,13 @@ describe('watchlist', () => {
     expect(evaluateWatch({ targetPrice: 100, alertType: 'ABOVE', tolerancePct: 0 }, 105).position).toBe('ABOVE');
     expect(evaluateWatch({ targetPrice: 100, alertType: 'REACH', tolerancePct: 1 }, 100.5).state).toBe('TRIGGERED');
     expect(evaluateWatch({ targetPrice: 100, alertType: 'REACH', tolerancePct: 1 }, null).state).toBe('NO_PRICE');
+  });
+  it('agrupa por distancia al objetivo', () => {
+    const zone = (price: number | null, alertType: 'BELOW' | 'ABOVE' = 'BELOW', targetPrice = 100) =>
+      watchZone(alertType, evaluateWatch({ targetPrice, alertType, tolerancePct: 1 }, price).diffPct, 10);
+    expect([80, 100, 100.5, 110, 110.01].map((p) => zone(p))).toEqual(['HIT', 'HIT', 'NEAR', 'NEAR', 'FAR']);
+    expect([120, 100, 90, 89].map((p) => zone(p, 'ABOVE'))).toEqual(['HIT', 'HIT', 'NEAR', 'FAR']);
+    expect([zone(null), zone(50, 'BELOW', 0)]).toEqual(['NONE', 'NONE']);
   });
 });
 
